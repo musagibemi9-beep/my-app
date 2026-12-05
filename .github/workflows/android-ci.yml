@@ -1,0 +1,122 @@
+name: Android CI
+
+on:
+  push:
+    branches: ["**"]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: android-ci-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  GRADLE_OPTS: "-Dorg.gradle.daemon=false -Dorg.gradle.jvmargs=-Xmx4g -Dorg.gradle.parallel=true"
+
+jobs:
+  build-and-test:
+    name: Build, test & package APK
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+        with:
+          packages: "platform-tools platforms;android-36 build-tools;36.0.0"
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          cache-read-only: false
+
+      - name: Prepare Gradle wrapper (self-healing)
+        run: |
+          set -euo pipefail
+          if ! grep -q 'distributionUrl' gradle/wrapper/gradle-wrapper.properties 2>/dev/null; then
+            echo "Wrapper properties missing - regenerating via gradle wrapper"
+            gradle wrapper --gradle-version 9.3.1 --distribution-type bin
+          fi
+          chmod +x gradlew
+
+      - name: Verify fresh-clone build contract
+        run: ./gradlew --no-daemon help -q
+
+      - name: Unit tests (JVM + Robolectric)
+        run: ./gradlew --no-daemon :app:testDebugUnitTest --stacktrace
+
+      - name: Lint
+        run: ./gradlew --no-daemon :app:lintDebug --stacktrace
+        continue-on-error: true
+
+      - name: Assemble debug APK
+        run: ./gradlew --no-daemon :app:assembleDebug --stacktrace
+
+      - name: Assemble release APK (unsigned unless signing secrets provided)
+        run: ./gradlew --no-daemon :app:assembleRelease --stacktrace
+
+      - name: Collect artifacts
+        if: always()
+        run: |
+          set -euo pipefail
+          mkdir -p ci-artifacts
+          find app/build/outputs/apk -name "*.apk" -exec cp {} ci-artifacts/ \; 2>/dev/null || true
+          find app/build/reports/tests -type f \( -name "index.html" -o -name "*.xml" \) -print0 2>/dev/null \
+            | xargs -0 -I{} cp --parents {} ci-artifacts/ 2>/dev/null || true
+          find app/build/reports/lint-results-debug.* -maxdepth 0 2>/dev/null \
+            | xargs -I{} cp {} ci-artifacts/ 2>/dev/null || true
+          ls -la ci-artifacts
+
+      - name: Publish test results summary
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: android-test-reports
+          path: |
+            app/build/reports/tests/**
+            app/build/test-results/**
+            app/build/reports/lint-results-debug.*
+          if-no-files-found: warn
+          retention-days: 14
+
+      - name: Upload debug APK
+        if: success()
+        uses: actions/upload-artifact@v4
+        with:
+          name: arstarcom-debug-apk
+          path: app/build/outputs/apk/debug/*.apk
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Upload release APK
+        if: success()
+        uses: actions/upload-artifact@v4
+        with:
+          name: arstarcom-release-apk
+          path: app/build/outputs/apk/release/*.apk
+          if-no-files-found: warn
+          retention-days: 30
+
+      - name: Job summary
+        if: always()
+        run: |
+          {
+            echo "## ARSTARCOM Android CI";
+            echo "";
+            echo "| Artifact | Status |";
+            echo "| --- | --- |";
+            for f in ci-artifacts/*.apk; do
+              [ -e "$f" ] || continue;
+              echo "| \`$(basename "$f")\` | $(du -h "$f" | cut -f1) |";
+            done
+          } >> "$GITHUB_STEP_SUMMARY"
