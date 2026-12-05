@@ -171,7 +171,7 @@ class SessionManagerTest {
 
     @Test
     fun `publication retry key persists across session manager recreation`() {
-        val store = InMemorySessionStore().apply { saveSession(session()) }
+        val store = InMemorySessionStore().apply { saveSession(this@SessionManagerTest.session()) }
         val first = SessionManager(store, { _, _, _ -> Result.failure(AssertionError()) })
         val second = SessionManager(store, { _, _, _ -> Result.failure(AssertionError()) })
         val key = first.publicationKeyFor("access-1", "same payload")
