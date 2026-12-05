@@ -155,8 +155,3 @@ fun QueueScreen(
         }
     }
 }
-
-internal fun intervalLabel(minutes: Int): String = when {
-    minutes % 60 == 0 -> "${minutes / 60}h"
-    else -> "${minutes}m"
-}
