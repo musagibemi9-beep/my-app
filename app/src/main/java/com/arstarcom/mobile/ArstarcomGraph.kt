@@ -30,7 +30,16 @@ class ArstarcomGraph(
             oauth.refresh(endpoints, clientId, refreshToken)
         }
     )
-    val repository = ArstarcomRepository(baseUrl, sessionManager, gateway)
+    /** Browser-session bridge for cookie-authenticated routes (queue, retry). */
+    val sessionCookies: com.arstarcom.mobile.net.SessionCookieProvider =
+        com.arstarcom.mobile.net.SessionCookieProvider.fromWebViewCookies(baseUrl)
+
+    val repository = ArstarcomRepository(
+        baseUrl = baseUrl,
+        sessionManager = sessionManager,
+        gateway = gateway,
+        cookieProvider = { sessionCookies.cookieHeader() }
+    )
 
     companion object {
         fun create(context: Context): ArstarcomGraph = ArstarcomGraph(

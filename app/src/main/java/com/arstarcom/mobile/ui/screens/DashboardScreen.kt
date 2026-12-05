@@ -149,7 +149,7 @@ fun DashboardScreen(
 
         item {
             SectionCard(title = "Next up in the calendar") {
-                val entries = state.snapshot?.calendar.orEmpty().filter { it.scheduledForEpochMs != null }
+                val entries = state.snapshot?.calendar.orEmpty().filter { it.scheduledAtEpochMs != null }
                 if (entries.isEmpty()) {
                     Text(
                         "Nothing scheduled in the next 30 days.",
@@ -173,7 +173,7 @@ fun DashboardScreen(
                                     overflow = TextOverflow.Ellipsis
                                 )
                                 Text(
-                                    formatSchedule(entry.scheduledForEpochMs),
+                                    formatSchedule(entry.scheduledAtEpochMs),
                                     style = MaterialTheme.typography.labelSmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
@@ -246,7 +246,7 @@ private fun ChannelRow(account: SocialAccount) {
             modifier = Modifier
                 .size(8.dp)
                 .clip(CircleShape)
-                .background(if (account.isActive) StatusEmerald else StatusRose)
+                .background(if (account.isConnected) StatusEmerald else StatusRose)
         )
         Spacer(Modifier.size(10.dp))
         Column(modifier = Modifier.weight(1f)) {
@@ -262,9 +262,9 @@ private fun ChannelRow(account: SocialAccount) {
             }
         }
         Text(
-            if (account.isActive) "Connected" else "Attention",
+            if (account.isConnected) "Connected" else "Attention",
             style = MaterialTheme.typography.labelSmall,
-            color = if (account.isActive) StatusEmerald else StatusRose
+            color = if (account.isConnected) StatusEmerald else StatusRose
         )
     }
 }

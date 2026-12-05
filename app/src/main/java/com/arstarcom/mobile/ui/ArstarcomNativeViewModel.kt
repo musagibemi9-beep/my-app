@@ -1,6 +1,5 @@
 package com.arstarcom.mobile.ui
 
-import android.net.Uri
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
@@ -13,14 +12,16 @@ import com.arstarcom.mobile.auth.OAuthSession
 import com.arstarcom.mobile.auth.RegisteredClient
 import com.arstarcom.mobile.auth.TokenResponse
 import com.arstarcom.mobile.data.ArstarcomRepository
+import com.arstarcom.mobile.data.Brand
 import com.arstarcom.mobile.data.ContentItem
 import com.arstarcom.mobile.data.PublishOutcome
-import com.arstarcom.mobile.data.QueueSettings
+import com.arstarcom.mobile.data.QueueConfig
+import com.arstarcom.mobile.data.QueueSettingsUpdate
+import com.arstarcom.mobile.data.SocialAccount
 import com.arstarcom.mobile.data.SessionManager
 import com.arstarcom.mobile.data.SessionStore
 import com.arstarcom.mobile.data.WorkspaceProfile
 import com.arstarcom.mobile.data.WorkspaceSnapshot
-import com.arstarcom.mobile.data.Brand
 import com.example.BuildConfig
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -31,6 +32,10 @@ import kotlinx.coroutines.launch
 
 enum class NativeTab { DASHBOARD, LIBRARY, PUBLISH, QUEUE, ACCOUNT }
 
+data class NoticeAction(val label: String, val kind: NoticeActionKind)
+
+enum class NoticeActionKind { REAUTHORIZE, RETRY, DISMISS, SIGN_IN, OPEN_CONSOLE }
+
 data class Notice(
     val message: String,
     val isError: Boolean = false,
@@ -38,40 +43,46 @@ data class Notice(
     val id: Long = System.nanoTime()
 )
 
-data class NoticeAction(val label: String, val kind: NoticeActionKind)
-
-enum class NoticeActionKind { REAUTHORIZE, RETRY, DISMISS, SIGN_IN }
-
-data class LibraryFilter(val label: String, val status: String?)
-
 data class NativeUiState(
     val baseUrl: String = BuildConfig.ARSTARCOM_BASE_URL,
     val tab: NativeTab = NativeTab.DASHBOARD,
     val isSignedIn: Boolean = false,
+    val signInExpired: Boolean = false,
     val isAuthorizing: Boolean = false,
     val isRefreshing: Boolean = false,
     val profile: WorkspaceProfile? = null,
-    val brands: List<Brand> = emptyList(),
     val selectedBrandId: String? = null,
     val snapshot: WorkspaceSnapshot? = null,
     val content: List<ContentItem> = emptyList(),
     val contentFilter: String? = null,
-    val queueSettings: QueueSettings? = null,
+    val selectedDestinationIds: Set<String> = emptySet(),
+    val queueConfig: QueueConfig? = null,
+    val queueError: String? = null,
     val grantedScopes: List<String> = emptyList(),
     val canPublish: Boolean = false,
-    val pendingPublishId: String? = null,
+    val canDraft: Boolean = false,
+    val isPublishing: Boolean = false,
+    val isSavingDraft: Boolean = false,
+    val isQueuing: Boolean = false,
     val lastPublish: PublishOutcome? = null,
-    val notices: List<Notice> = emptyList(),
     val draftTitle: String = "",
     val draftCaption: String = "",
-    val isSavingDraft: Boolean = false,
-    val sessionExpiresAtEpochMs: Long? = null
+    val draftHashtags: String = "",
+    val draftMediaUrls: String = "",
+    val savedDraftId: String? = null,
+    val sessionExpiresAtEpochMs: Long? = null,
+    val notices: List<Notice> = emptyList()
 ) {
-    val selectedBrand: Brand? get() = brands.firstOrNull { it.id == selectedBrandId } ?: brands.firstOrNull()
+    val brands: List<Brand> get() = profile?.selectableBrands.orEmpty()
+    val selectedBrand: Brand? get() = brands.firstOrNull { it.id == selectedBrandId }
+    val accounts: List<SocialAccount> get() = snapshot?.accounts.orEmpty()
+    val connectedAccounts: List<SocialAccount> get() = accounts.filter { it.isConnected }
+    val destinationsSelected: Boolean get() = selectedDestinationIds.isNotEmpty()
+    val canSubmitPublish: Boolean
+        get() = canPublish && draftTitle.isNotBlank() && draftCaption.isNotBlank() && destinationsSelected && !isPublishing
+    val hasWorkspace: Boolean get() = !brands.isEmpty()
     val isEmptyWorkspace: Boolean
-        get() = isSignedIn && !isRefreshing && snapshot == null && profile != null && content.isEmpty()
-
-    val canWriteDrafts: Boolean get() = grantedScopes.isEmpty() || grantedScopes.any { it == "brandmind:drafts" || it == "brandmind:write" }
+        get() = isSignedIn && !isRefreshing && hasWorkspace && content.isEmpty() && accounts.isEmpty()
 }
 
 class ArstarcomNativeViewModel(
@@ -96,37 +107,29 @@ class ArstarcomNativeViewModel(
         restoreSession()
     }
 
-    // ------------------------------------------------------------------ auth
+    // ------------------------------------------------------------------- auth
 
     private fun restoreSession() {
-        val session = store.session()
-        if (session == null) return
+        val session = store.session() ?: return
+        val expired = sessionManager.reason() == SessionManager.SignedOutReason.EXPIRED_OR_REVOKED
         _state.update {
             it.copy(
                 isSignedIn = true,
+                signInExpired = expired,
                 grantedScopes = session.scopes,
                 canPublish = session.publishUnlocked,
+                canDraft = session.canDraft,
                 sessionExpiresAtEpochMs = session.accessTokenExpiresAtEpochMs
             )
         }
         refreshAll()
     }
 
-    /**
-     * Starts the real OAuth 2.1 + PKCE authorization: discovers production
-     * endpoints, ensures a dynamically-registered public client exists for this
-     * install, then returns the URL the platform browser must open.
-     */
-    /**
-     * Starts the real OAuth 2.1 + PKCE authorization: discovers production
-     * endpoints, ensures a dynamically-registered public client exists for this
-     * install, then hands the consent URL to [onAuthorizationUrl].
-     */
     fun beginSignIn(onAuthorizationUrl: (String) -> Unit) {
         if (_state.value.isAuthorizing) return
         _state.update { it.copy(isAuthorizing = true) }
         viewModelScope.launch {
-            val endpoints = oauth.discover(BuildConfig.ARSTARCOM_BASE_URL).getOrElse {
+            val endpoints = oauth.discover(baseUrl).getOrElse {
                 showNotice("Cannot reach ARSTARCOM sign-in: ${it.message}", isError = true, retry = true)
                 _state.update { s -> s.copy(isAuthorizing = false) }
                 return@launch
@@ -134,8 +137,6 @@ class ArstarcomNativeViewModel(
             store.saveEndpoints(endpoints)
             pendingEndpoints = endpoints
 
-            // RFC 8252 §7.3: production accepts only https/localhost redirect URIs,
-            // so the app listens on a loopback port and registers that exact URI.
             val server = loopbackServer ?: com.arstarcom.mobile.auth.LoopbackRedirectServer().also {
                 loopbackServer = it
                 runCatching { it.start() }.onFailure { error ->
@@ -144,11 +145,11 @@ class ArstarcomNativeViewModel(
                     return@launch
                 }
             }
-            val redirectUri = com.arstarcom.mobile.auth.OAuth2PkceFlow.loopbackRedirectUri(server.port)
+            val redirectUri = OAuth2PkceFlow.loopbackRedirectUri(server.port)
             pendingRedirectUri = redirectUri
 
             val client: RegisteredClient = store.registeredClient()
-                ?.takeIf { it.redirectUris.contains(redirectUri) }
+                ?.takeIf { it.redirectUris.isEmpty() || it.redirectUris.contains(redirectUri) }
                 ?: oauth.registerClient(endpoints, redirectUri).getOrElse {
                     showNotice("App authorization could not be registered: ${it.message}", isError = true, retry = true)
                     _state.update { s -> s.copy(isAuthorizing = false) }
@@ -164,8 +165,7 @@ class ArstarcomNativeViewModel(
             )
             pendingAuth = request
             _state.update { it.copy(isAuthorizing = false) }
-
-            server.awaitCallback { captured -> onLoopbackCallback(captured) }
+            server.awaitCallback(::onLoopbackCallback)
             onAuthorizationUrl(request.authorizationUrl)
         }
     }
@@ -178,7 +178,6 @@ class ArstarcomNativeViewModel(
         onAuthorizationRedirect(captured.rawCallbackUrl)
     }
 
-    /** Called from the Activity when Chrome Custom Tabs returns the deep link. */
     fun onAuthorizationRedirect(redirectUri: String) {
         val request = pendingAuth
         val endpoints = pendingEndpoints
@@ -202,7 +201,7 @@ class ArstarcomNativeViewModel(
                         clientId = clientId,
                         code = parsed.authorizationCode,
                         verifier = request.codeVerifier,
-                        redirectUri = redirectTarget ?: com.arstarcom.mobile.auth.OAuth2PkceFlow.REDIRECT_URI
+                        redirectUri = redirectTarget ?: OAuth2PkceFlow.REDIRECT_URI
                     )
                         .onSuccess { token -> persistToken(endpoints, clientId, token) }
                         .onFailure { error ->
@@ -220,19 +219,22 @@ class ArstarcomNativeViewModel(
         _state.update {
             it.copy(
                 isSignedIn = true,
+                signInExpired = false,
                 isAuthorizing = false,
                 grantedScopes = session.scopes,
                 canPublish = session.publishUnlocked,
+                canDraft = session.canDraft,
                 sessionExpiresAtEpochMs = session.accessTokenExpiresAtEpochMs
             )
         }
         refreshAll()
     }
 
-    /** Re-runs the consent flow to grant scopes the current token lacks. */
     fun reauthorize(onAuthorizationUrl: (String) -> Unit) {
         sessionManager.signOut()
-        _state.update { it.copy(isSignedIn = false, canPublish = false, grantedScopes = emptyList(), snapshot = null) }
+        _state.update {
+            it.copy(isSignedIn = false, canPublish = false, canDraft = false, snapshot = null, grantedScopes = emptyList())
+        }
         beginSignIn(onAuthorizationUrl)
     }
 
@@ -242,22 +244,17 @@ class ArstarcomNativeViewModel(
         showNotice("Signed out of ARSTARCOM")
     }
 
-    // ------------------------------------------------------------------ data
-
     override fun onCleared() {
         super.onCleared()
         loopbackServer?.stop()
         loopbackServer = null
     }
 
+    // ------------------------------------------------------------------- data
+
     fun selectTab(tab: NativeTab) {
         _state.update { it.copy(tab = tab) }
-        if (_state.value.isSignedIn) {
-            when (tab) {
-                NativeTab.QUEUE -> loadQueueSettings()
-                else -> Unit
-            }
-        }
+        if (tab == NativeTab.QUEUE && _state.value.isSignedIn) loadQueueSettings()
     }
 
     fun refreshAll() {
@@ -265,165 +262,127 @@ class ArstarcomNativeViewModel(
         refreshJob?.cancel()
         refreshJob = viewModelScope.launch {
             _state.update { it.copy(isRefreshing = true) }
-            val brandId = store.lastSelectedBrandId()
-            val profileResult = repository.loadProfile()
-            profileResult.onFailure { error ->
-                _state.update { it.copy(isRefreshing = false) }
-                if (error is ArstarcomRepository.UnsignedInError) {
-                    _state.update { it.copy(isSignedIn = false) }
-                    showNotice("Your session expired. Sign in again to continue.", isError = true, signIn = true)
-                } else {
-                    showNotice("Unable to load workspace: ${error.message}", isError = true, retry = true)
-                }
-                return@launch
-            }
-            val profile = profileResult.getOrThrow()
-            val brands = profile.brands
-            val effectiveBrand = brandId?.takeIf { id -> brands.any { it.id == id } }
-                ?: brands.firstOrNull()?.id
-            effectiveBrand?.let { store.saveSelectedBrandId(it) }
+            val preferredBrand = store.lastSelectedBrandId()
+            val snapshotResult = repository.loadWorkspaceSnapshot(preferredBrand)
 
-            val snapshot = repository.loadWorkspaceSnapshot(effectiveBrand).getOrNull()
-            val content = repository.loadContent(effectiveBrand).getOrDefault(_state.value.content)
-            val session = store.session()
-            _state.update { current ->
-                current.copy(
-                    isRefreshing = false,
-                    profile = profile,
-                    brands = brands,
-                    selectedBrandId = effectiveBrand,
-                    snapshot = snapshot,
-                    content = content,
-                    grantedScopes = session?.scopes ?: current.grantedScopes,
-                    canPublish = session?.publishUnlocked ?: current.canPublish,
-                    sessionExpiresAtEpochMs = session?.accessTokenExpiresAtEpochMs
-                )
+            snapshotResult.fold(
+                onSuccess = { snapshot ->
+                    val brandId = snapshot.selectedBrand?.id
+                    if (brandId != null) store.saveSelectedBrandId(brandId)
+                    val session = store.session()
+                    _state.update { current ->
+                        val stillValid = current.selectedDestinationIds.filterTo(mutableSetOf()) { id ->
+                            snapshot.accounts.any { it.id == id && it.isConnected }
+                        }
+                        current.copy(
+                            isRefreshing = false,
+                            profile = snapshot.profile,
+                            selectedBrandId = brandId,
+                            snapshot = snapshot,
+                            content = snapshot.content,
+                            selectedDestinationIds = stillValid,
+                            grantedScopes = session?.scopes ?: current.grantedScopes,
+                            canPublish = session?.publishUnlocked ?: current.canPublish,
+                            canDraft = session?.canDraft ?: current.canDraft,
+                            sessionExpiresAtEpochMs = session?.accessTokenExpiresAtEpochMs,
+                            signInExpired = false
+                        )
+                    }
+                },
+                onFailure = { error -> handleLoadFailure(error) }
+            )
+        }
+    }
+
+    private fun handleLoadFailure(error: Throwable) {
+        _state.update { it.copy(isRefreshing = false) }
+        when (error) {
+            is ArstarcomRepository.UnsignedInError -> {
+                _state.update { it.copy(isSignedIn = false, signInExpired = true) }
+                showNotice("Your ARSTARCOM session expired. Sign in again to continue.", isError = true, signIn = true)
             }
+            is ArstarcomRepository.MissingScopeError ->
+                showNotice(error.message ?: "Missing permission", isError = true, reauthorize = true)
+            else -> showNotice(
+                error.message ?: "Unable to load the workspace",
+                isError = true,
+                retry = true
+            )
         }
     }
 
     fun selectBrand(brandId: String) {
         store.saveSelectedBrandId(brandId)
-        _state.update { it.copy(selectedBrandId = brandId) }
+        _state.update { it.copy(selectedBrandId = brandId, selectedDestinationIds = emptySet(), tab = NativeTab.DASHBOARD) }
         refreshAll()
     }
 
     fun filterContent(status: String?) {
-        if (!_state.value.isSignedIn) return
         _state.update { it.copy(contentFilter = status) }
-        viewModelScope.launch {
-            val brandId = _state.value.selectedBrandId ?: store.lastSelectedBrandId()
-            repository.loadContent(brandId, status).onSuccess { items ->
-                _state.update { it.copy(content = items) }
-            }.onFailure { showNotice("Unable to load content: ${it.message}", isError = true, retry = true) }
-        }
-    }
-
-    // ------------------------------------------------------------- publishing
-
-    fun publishNow(contentId: String) {
         if (!_state.value.isSignedIn) return
-        if (!_state.value.canPublish) {
-            showNotice(
-                "Publishing needs the brandmind:publish scope, which this authorization did not grant.",
-                isError = true,
-                reauthorize = true
+        viewModelScope.launch {
+            repository.loadContent(_state.value.selectedBrandId, status).fold(
+                onSuccess = { items -> _state.update { it.copy(content = items) } },
+                onFailure = { showNotice("Unable to load content: ${it.message}", isError = true, retry = true) }
             )
-            return
-        }
-        _state.update { it.copy(pendingPublishId = contentId) }
-        viewModelScope.launch {
-            repository.publishNow(contentId, _state.value.selectedBrandId)
-                .onSuccess { outcome ->
-                    _state.update { it.copy(pendingPublishId = null, lastPublish = outcome) }
-                    showNotice("Publishing accepted: ${outcome.message}")
-                    refreshAll()
-                }
-                .onFailure { error ->
-                    _state.update { it.copy(pendingPublishId = null) }
-                    when (error) {
-                        is ArstarcomRepository.MissingScopeError -> showNotice(
-                            error.message ?: "Missing publishing scope", true, reauthorize = true
-                        )
-                        is ArstarcomRepository.UnsignedInError -> {
-                            _state.update { it.copy(isSignedIn = false) }
-                            showNotice("Session expired. Sign in again.", true, signIn = true)
-                        }
-                        else -> showNotice("Publish failed: ${error.message}", isError = true, retry = true)
-                    }
-                }
         }
     }
 
-    fun retryPublish(contentId: String) {
-        _state.update { it.copy(pendingPublishId = contentId) }
-        viewModelScope.launch {
-            repository.retryPublish(contentId)
-                .onSuccess { outcome ->
-                    _state.update { it.copy(pendingPublishId = null, lastPublish = outcome) }
-                    showNotice("Retry queued: ${outcome.message}")
-                    refreshAll()
-                }
-                .onFailure {
-                    _state.update { s -> s.copy(pendingPublishId = null) }
-                    showNotice("Retry failed: ${it.message}", isError = true)
-                }
+    // -------------------------------------------------------------- publishing
+
+    fun toggleDestination(accountId: String) {
+        _state.update { current ->
+            val next = current.selectedDestinationIds.toMutableSet()
+            if (!next.add(accountId)) next.remove(accountId)
+            current.copy(selectedDestinationIds = next)
         }
     }
-
-    fun runQueueNext() {
-        _state.update { it.copy(isRefreshing = true) }
-        viewModelScope.launch {
-            repository.queueNext(_state.value.selectedBrandId)
-                .onSuccess { outcome ->
-                    _state.update { it.copy(isRefreshing = false, lastPublish = outcome) }
-                    showNotice("Queue next: ${outcome.message}")
-                    refreshAll()
-                }
-                .onFailure {
-                    _state.update { s -> s.copy(isRefreshing = false) }
-                    showNotice("Queue next failed: ${it.message}", isError = true)
-                }
-        }
-    }
-
-    fun loadQueueSettings() {
-        viewModelScope.launch {
-            repository.loadQueueSettings(_state.value.selectedBrandId)
-                .onSuccess { settings -> _state.update { it.copy(queueSettings = settings) } }
-        }
-    }
-
-    fun setQueueEnabled(enabled: Boolean) {
-        val current = _state.value.queueSettings ?: QueueSettings()
-        saveQueueSettings(enabled, current.intervalMinutes)
-    }
-
-    fun setQueueInterval(minutes: Int) {
-        val current = _state.value.queueSettings ?: QueueSettings()
-        saveQueueSettings(current.enabled, minutes)
-    }
-
-    private fun saveQueueSettings(enabled: Boolean, intervalMinutes: Int) {
-        viewModelScope.launch {
-            repository.saveQueueSettings(enabled, intervalMinutes, _state.value.selectedBrandId)
-                .onSuccess { settings ->
-                    _state.update { it.copy(queueSettings = settings) }
-                    showNotice("Queue settings saved")
-                }
-                .onFailure { showNotice("Could not save queue settings: ${it.message}", isError = true) }
-        }
-    }
-
-    // ---------------------------------------------------------------- drafts
 
     fun updateDraftTitle(value: String) {
-        _state.update { it.copy(draftTitle = value) }
+        _state.update { it.copy(draftTitle = value.take(240)) }
     }
 
     fun updateDraftCaption(value: String) {
-        _state.update { it.copy(draftCaption = value) }
+        _state.update { it.copy(draftCaption = value.take(10_000)) }
     }
+
+    fun updateDraftHashtags(value: String) {
+        _state.update { it.copy(draftHashtags = value) }
+    }
+
+    fun updateDraftMediaUrls(value: String) {
+        _state.update { it.copy(draftMediaUrls = value) }
+    }
+
+    fun loadDraftIntoComposer(item: ContentItem) {
+        _state.update {
+            it.copy(
+                tab = NativeTab.PUBLISH,
+                draftTitle = item.title,
+                draftCaption = item.caption,
+                draftHashtags = item.hashtags.joinToString(" "),
+                savedDraftId = item.id
+            )
+        }
+    }
+
+    private fun hashtags(): List<String> =
+        _state.value.draftHashtags.split(' ', ',', '\n')
+            .map { it.trim().trimStart('#') }
+            .filter { it.isNotBlank() }
+            .take(30)
+
+    private fun mediaUrls(): List<String> =
+        _state.value.draftMediaUrls.split('\n', ',')
+            .map(String::trim)
+            .filter { it.isNotBlank() }
+            .also { urls ->
+                // The publish route only accepts absolute http(s) media.
+                if (urls.any { !it.startsWith("https://") && !it.startsWith("http://") }) {
+                    throw IllegalArgumentException("Media URLs must be absolute https:// links")
+                }
+            }
+            .take(8)
 
     fun saveDraft() {
         val current = _state.value
@@ -436,38 +395,234 @@ class ArstarcomNativeViewModel(
             showNotice("A draft needs both a title and a caption", isError = true)
             return
         }
+        val media = runCatching { mediaUrls() }.getOrElse { error ->
+            showNotice(error.message ?: "Invalid media URLs", isError = true)
+            return
+        }
         _state.update { it.copy(isSavingDraft = true) }
         viewModelScope.launch {
-            repository.createDraft(brandId, current.draftTitle, current.draftCaption)
-                .onSuccess {
+            repository.createDraft(
+                brandId = brandId,
+                title = current.draftTitle,
+                caption = current.draftCaption,
+                hashtags = hashtags(),
+                mediaUrls = media
+            ).fold(
+                onSuccess = { draft ->
                     _state.update { s ->
-                        s.copy(isSavingDraft = false, draftTitle = "", draftCaption = "", content = listOf(it) + s.content)
+                        s.copy(
+                            isSavingDraft = false,
+                            // Server generated id, kept verbatim for publish/queue.
+                            savedDraftId = draft.item.id,
+                            content = listOf(draft.item) + s.content.filterNot { it.id == draft.item.id }
+                        )
                     }
-                    showNotice("Draft saved to your ARSTARCOM library")
-                }
-                .onFailure { error ->
+                    showNotice("Draft saved to your ARSTARCOM library (id ${draft.item.id.take(8)}…)")
+                },
+                onFailure = { error ->
                     _state.update { s -> s.copy(isSavingDraft = false) }
-                    showNotice("Draft not saved: ${error.message}", isError = true)
+                    presentActionableError("Draft not saved", error)
                 }
+            )
         }
     }
 
-    fun openDraft(title: String, caption: String) {
-        _state.update { it.copy(draftTitle = title, draftCaption = caption, tab = NativeTab.PUBLISH) }
+    fun publishNow() {
+        val current = _state.value
+        if (!current.isSignedIn) return
+        if (!current.canPublish) {
+            showNotice(
+                "Publishing needs the brandmind:publish permission, which this authorization did not grant.",
+                isError = true,
+                reauthorize = true
+            )
+            return
+        }
+        val brandId = current.selectedBrandId
+        if (brandId == null) {
+            showNotice("Select a brand before publishing", isError = true)
+            return
+        }
+        if (current.draftTitle.isBlank() || current.draftCaption.isBlank()) {
+            showNotice("A post needs both a title and a caption", isError = true)
+            return
+        }
+        if (current.selectedDestinationIds.isEmpty()) {
+            showNotice("Select at least one connected destination", isError = true)
+            return
+        }
+        val media = runCatching { mediaUrls() }.getOrElse { error ->
+            showNotice(error.message ?: "Invalid media URLs", isError = true)
+            return
+        }
+
+        _state.update { it.copy(isPublishing = true) }
+        viewModelScope.launch {
+            repository.publishNow(
+                brandId = brandId,
+                title = current.draftTitle,
+                caption = current.draftCaption,
+                socialAccountIds = current.selectedDestinationIds.toList(),
+                mediaUrls = media,
+                hashtags = hashtags(),
+                contentId = current.savedDraftId
+            ).fold(
+                onSuccess = { outcome ->
+                    _state.update { it.copy(isPublishing = false, lastPublish = outcome) }
+                    val detail = outcome.results.joinToString("; ") { result ->
+                        "${result.platform.ifBlank { "destination" }}: ${result.status}" +
+                            (result.error?.let { " ($it)" } ?: "")
+                    }
+                    when {
+                        outcome.anyDelivered -> showNotice("Publishing finished — ${outcome.summary}. ${detail.take(180)}")
+                        outcome.uncertain > 0 -> showNotice(
+                            "Publishing outcome unconfirmed — ${outcome.summary}. Verify in the console before retrying.",
+                            isError = true,
+                            openConsole = true
+                        )
+                        else -> showNotice("Publishing failed — ${outcome.summary}. ${detail.take(200)}", isError = true)
+                    }
+                    refreshAll()
+                },
+                onFailure = { error ->
+                    _state.update { s -> s.copy(isPublishing = false) }
+                    presentActionableError("Publish failed", error)
+                }
+            )
+        }
     }
 
-    // --------------------------------------------------------------- notices
+    // ------------------------------------------------------------------ queue
+
+    fun loadQueueSettings() {
+        val brandId = _state.value.selectedBrandId ?: return
+        _state.update { it.copy(queueError = null) }
+        viewModelScope.launch {
+            repository.loadQueueSettings(brandId).fold(
+                onSuccess = { config -> _state.update { it.copy(queueConfig = config, queueError = null) } },
+                onFailure = { error ->
+                    _state.update { it.copy(queueConfig = null, queueError = error.message) }
+                }
+            )
+        }
+    }
+
+    fun setEvergreenEnabled(enabled: Boolean) {
+        val current = _state.value
+        val config = current.queueConfig ?: return
+        val brandId = current.selectedBrandId ?: return
+        saveQueue(
+            QueueSettingsUpdate(
+                brandId = brandId,
+                timezone = config.timezone,
+                slotDays = config.slotDays,
+                slotTimes = config.slotTimes,
+                defaultAccountIds = config.defaultAccountIds,
+                evergreenEnabled = enabled,
+                evergreenCooldownDays = config.evergreenCooldownDays,
+                autoCrmFollowups = config.autoCrmFollowups
+            )
+        )
+    }
+
+    fun setSlotTimes(slotTimes: List<String>) {
+        val current = _state.value
+        val config = current.queueConfig ?: return
+        val brandId = current.selectedBrandId ?: return
+        saveQueue(
+            QueueSettingsUpdate(
+                brandId = brandId,
+                timezone = config.timezone,
+                slotDays = config.slotDays,
+                slotTimes = slotTimes,
+                defaultAccountIds = config.defaultAccountIds,
+                evergreenEnabled = config.evergreenEnabled,
+                evergreenCooldownDays = config.evergreenCooldownDays,
+                autoCrmFollowups = config.autoCrmFollowups
+            )
+        )
+    }
+
+    private fun saveQueue(update: QueueSettingsUpdate) {
+        viewModelScope.launch {
+            repository.saveQueueSettings(update).fold(
+                onSuccess = { config ->
+                    _state.update { it.copy(queueConfig = config, queueError = null) }
+                    showNotice("Queue settings saved")
+                },
+                onFailure = { error ->
+                    _state.update { it.copy(queueError = error.message) }
+                    presentActionableError("Could not save queue settings", error)
+                }
+            )
+        }
+    }
+
+    /** Queues the saved draft (real id) to the selected destinations. */
+    fun queueSavedDraft() {
+        val current = _state.value
+        val contentId = current.savedDraftId
+        if (contentId == null) {
+            showNotice("Save the draft first — queueing needs the server's draft id", isError = true)
+            return
+        }
+        if (current.selectedDestinationIds.isEmpty()) {
+            showNotice("Select at least one connected destination first", isError = true)
+            return
+        }
+        _state.update { it.copy(isQueuing = true) }
+        viewModelScope.launch {
+            repository.queueContent(
+                contentId = contentId,
+                socialAccountIds = current.selectedDestinationIds.toList()
+            ).fold(
+                onSuccess = { outcome ->
+                    _state.update { it.copy(isQueuing = false) }
+                    showNotice("Queued for ${outcome.scheduledAt}")
+                    loadQueueSettings()
+                },
+                onFailure = { error ->
+                    _state.update { s -> s.copy(isQueuing = false) }
+                    presentActionableError("Could not queue this post", error)
+                }
+            )
+        }
+    }
+
+    // ---------------------------------------------------------------- notices
+
+    private fun presentActionableError(prefix: String, error: Throwable) {
+        when (error) {
+            is ArstarcomRepository.SessionRequiredError ->
+                showNotice("$prefix: ${error.message}", isError = true, openConsole = true)
+            is ArstarcomRepository.MissingScopeError ->
+                showNotice("$prefix: ${error.message}", isError = true, reauthorize = true)
+            is ArstarcomRepository.UnsignedInError -> {
+                _state.update { it.copy(isSignedIn = false, signInExpired = true) }
+                showNotice("$prefix: your session expired. Sign in again.", isError = true, signIn = true)
+            }
+            else -> {
+                val message = error.message ?: "Unexpected error"
+                // Surface MFA / entitlement / permission requirements verbatim.
+                val needsConsole = message.contains("MFA_STEP_UP_REQUIRED") ||
+                    message.contains("two-factor", true)
+                showNotice("$prefix: $message", isError = true, openConsole = needsConsole, retry = !needsConsole)
+            }
+        }
+    }
 
     fun showNotice(
         message: String,
         isError: Boolean = false,
         reauthorize: Boolean = false,
         retry: Boolean = false,
-        signIn: Boolean = false
+        signIn: Boolean = false,
+        openConsole: Boolean = false
     ) {
         val actions = buildList {
             if (signIn) add(NoticeAction("Sign in", NoticeActionKind.SIGN_IN))
             if (reauthorize) add(NoticeAction("Re-authorize", NoticeActionKind.REAUTHORIZE))
+            if (openConsole) add(NoticeAction("Open console", NoticeActionKind.OPEN_CONSOLE))
             if (retry) add(NoticeAction("Retry", NoticeActionKind.RETRY))
             add(NoticeAction("Dismiss", NoticeActionKind.DISMISS))
         }
@@ -480,9 +635,9 @@ class ArstarcomNativeViewModel(
 
     companion object {
         /**
-         * Scopes requested at consent. The web app's OAuth consent screen decides
-         * which of these the *user's plan* may grant; requesting publish here never
-         * bypasses server-side entitlement checks.
+         * Scopes requested at consent. The platform grants what the account's plan
+         * and consent screen allow; `brandmind:write` is accepted by the backend as
+         * an equivalent of the drafts/publish scopes.
          */
         val REQUESTED_SCOPES = listOf(
             "brandmind:read",

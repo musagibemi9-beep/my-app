@@ -52,7 +52,7 @@ private val LIBRARY_FILTERS = listOf<Pair<String, String?>>(
 fun LibraryScreen(
     state: NativeUiState,
     onFilter: (String?) -> Unit,
-    onEditDraft: (String, String) -> Unit
+    onEditDraft: (ContentItem) -> Unit
 ) {
     Column(modifier = Modifier.fillMaxSize().testTag("library_screen")) {
         LazyRow(
@@ -102,7 +102,7 @@ fun LibraryScreen(
 }
 
 @Composable
-private fun ContentRow(item: ContentItem, onEdit: (String, String) -> Unit) {
+private fun ContentRow(item: ContentItem, onEdit: (ContentItem) -> Unit) {
     SectionCard(modifier = Modifier.testTag("content_row_${item.id}")) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -134,21 +134,18 @@ private fun ContentRow(item: ContentItem, onEdit: (String, String) -> Unit) {
                             modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
                         )
                     }
-                    if (item.scheduledForEpochMs != null) {
+                    if (item.scheduledAtEpochMs != null) {
                         Icon(Icons.Filled.Schedule, contentDescription = null, modifier = Modifier.size(12.dp))
                         Text(
-                            formatSchedule(item.scheduledForEpochMs),
+                            formatSchedule(item.scheduledAtEpochMs),
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
                 }
-                item.failureReason?.takeIf { it.isNotBlank() }?.let { reason ->
-                    Text(reason, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.error, maxLines = 2)
-                }
             }
             TextButton(
-                onClick = { onEdit(item.title, item.caption) },
+                onClick = { onEdit(item) },
                 modifier = Modifier.testTag("content_edit_${item.id}")
             ) {
                 Icon(Icons.Filled.Edit, contentDescription = "Reuse in composer", modifier = Modifier.size(16.dp))

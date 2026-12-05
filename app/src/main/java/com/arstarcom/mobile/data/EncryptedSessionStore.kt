@@ -51,8 +51,10 @@ class EncryptedSessionStore private constructor(
     }
 
     override fun clearSession() {
+        // Remove every credential-bearing entry, not just the token blob.
         prefs.edit()
             .remove(KEY_SESSION)
+            .remove(KEY_CLIENT)
             .apply()
     }
 

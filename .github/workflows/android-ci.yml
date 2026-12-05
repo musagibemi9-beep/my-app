@@ -15,6 +15,79 @@ env:
   GRADLE_OPTS: "-Dorg.gradle.daemon=false -Dorg.gradle.jvmargs=-Xmx4g -Dorg.gradle.parallel=true"
 
 jobs:
+  authenticated-e2e:
+    name: Authenticated end-to-end (demo account)
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    needs: build-and-test
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Check for demo credentials
+        id: creds
+        env:
+          EMAIL: ${{ secrets.ARSTARCOM_DEMO_EMAIL }}
+          PASSWORD: ${{ secrets.ARSTARCOM_DEMO_PASSWORD }}
+        run: |
+          if [ -n "${EMAIL:-}" ] && [ -n "${PASSWORD:-}" ]; then
+            echo "available=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "available=false" >> "$GITHUB_OUTPUT"
+            echo "::warning title=Demo account not configured::Set ARSTARCOM_DEMO_EMAIL / ARSTARCOM_DEMO_PASSWORD repository secrets to run the authenticated end-to-end suite."
+          fi
+
+      - name: Set up JDK 21
+        if: steps.creds.outputs.available == 'true'
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - name: Set up Android SDK
+        if: steps.creds.outputs.available == 'true'
+        uses: android-actions/setup-android@v3
+        with:
+          packages: "platform-tools platforms;android-36 build-tools;36.0.0"
+
+      - name: Set up Gradle
+        if: steps.creds.outputs.available == 'true'
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Authenticated end-to-end suite (mandatory when configured)
+        if: steps.creds.outputs.available == 'true'
+        env:
+          ARSTARCOM_DEMO_EMAIL: ${{ secrets.ARSTARCOM_DEMO_EMAIL }}
+          ARSTARCOM_DEMO_PASSWORD: ${{ secrets.ARSTARCOM_DEMO_PASSWORD }}
+        run: |
+          chmod +x gradlew
+          set +e
+          ./gradlew --no-daemon :app:testDebugUnitTest             --tests "com.arstarcom.mobile.e2e.*"             -PrunAuthenticatedE2e=true -PrunLiveContracts=true --stacktrace > /tmp/e2e.log 2>&1
+          status=$?
+          python3 - <<'PY'
+          import glob, xml.etree.ElementTree as ET
+          for path in glob.glob("app/build/test-results/**/TEST-*.xml", recursive=True):
+              root = ET.parse(path).getroot()
+              if root.tag != "testsuite":
+                  continue
+              print(f"::notice title=E2E {root.get('name')}::{root.get('tests')} tests, {root.get('failures')} failed, {root.get('errors')} errors")
+              for case in root.iter("testcase"):
+                  for bad in list(case.iter("failure")) + list(case.iter("error")):
+                      text = " ".join((bad.get("message") or "").replace("%", "%25").splitlines()[:1])[:350]
+                      print(f"::error title=E2E {case.get('name')}::{text}")
+          PY
+          exit $status
+
+      - name: Upload E2E evidence
+        if: always() && steps.creds.outputs.available == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: authenticated-e2e-reports
+          path: |
+            app/build/reports/tests/**
+            app/build/test-results/**
+          if-no-files-found: warn
+          retention-days: 30
+
   build-and-test:
     name: Build, test & package APK
     runs-on: ubuntu-latest
@@ -141,13 +214,23 @@ jobs:
                       print(f"::error title=LIVE {case.get('name')}::{text}")
           PY
           if [ $status -ne 0 ]; then
-            echo "::error title=Live contract suite::$status - production contract drift detected"
+            echo "::error title=Live contract suite::exit $status - production contract drift detected"
           fi
-          exit 0
+          exit $status
 
-      - name: Lint
-        run: ./gradlew --no-daemon :app:lintDebug --stacktrace
-        continue-on-error: true
+      - name: Lint (mandatory gate)
+        run: |
+          set +e
+          ./gradlew --no-daemon :app:lintDebug -PciLintGate=true --stacktrace > /tmp/lint.log 2>&1
+          status=$?
+          if [ $status -ne 0 ]; then
+            sed -n '/^\/.*\.kt\|^\/.*\.xml\|Error:\|error:/p' /tmp/lint.log | head -40 | while IFS= read -r line; do
+              escaped=$(printf '%s' "$line" | sed 's/%/%25/g; s/\r//g')
+              echo "::error title=Lint::$escaped"
+            done
+            echo "::error title=Lint gate::lint reported errors; fix them before merging"
+          fi
+          exit $status
 
       - name: Assemble debug APK
         run: ./gradlew --no-daemon :app:assembleDebug --stacktrace

@@ -137,6 +137,7 @@ fun ArstarcomNativeApp(
                                                     viewModel.reauthorize(onLaunchSignIn)
                                                 NoticeActionKind.SIGN_IN ->
                                                     viewModel.beginSignIn(onLaunchSignIn)
+                                                NoticeActionKind.OPEN_CONSOLE -> onOpenWebConsole()
                                                 NoticeActionKind.RETRY -> viewModel.refreshAll()
                                                 NoticeActionKind.DISMISS -> Unit
                                             }
@@ -175,23 +176,27 @@ fun ArstarcomNativeApp(
                             NativeTab.LIBRARY -> LibraryScreen(
                                 state = state,
                                 onFilter = viewModel::filterContent,
-                                onEditDraft = viewModel::openDraft
+                                onEditDraft = viewModel::loadDraftIntoComposer
                             )
                             NativeTab.PUBLISH -> PublishScreen(
                                 state = state,
                                 onUpdateTitle = viewModel::updateDraftTitle,
                                 onUpdateCaption = viewModel::updateDraftCaption,
+                                onUpdateHashtags = viewModel::updateDraftHashtags,
+                                onUpdateMediaUrls = viewModel::updateDraftMediaUrls,
+                                onToggleDestination = viewModel::toggleDestination,
                                 onSaveDraft = viewModel::saveDraft,
                                 onPublishNow = viewModel::publishNow,
-                                onRetry = viewModel::retryPublish,
-                                onReauthorize = { viewModel.reauthorize(onLaunchSignIn) }
+                                onQueueDraft = viewModel::queueSavedDraft,
+                                onReauthorize = { viewModel.reauthorize(onLaunchSignIn) },
+                                onOpenConsole = onOpenWebConsole
                             )
                             NativeTab.QUEUE -> QueueScreen(
                                 state = state,
-                                onToggleEnabled = viewModel::setQueueEnabled,
-                                onSetInterval = viewModel::setQueueInterval,
-                                onRunQueueNext = viewModel::runQueueNext,
-                                onRefresh = viewModel::loadQueueSettings
+                                onToggleEnabled = viewModel::setEvergreenEnabled,
+                                onRefresh = viewModel::loadQueueSettings,
+                                onOpenConsole = onOpenWebConsole,
+                                onLoadDraftIntoComposer = { viewModel.selectTab(NativeTab.PUBLISH) }
                             )
                             NativeTab.ACCOUNT -> AccountScreen(
                                 state = state,

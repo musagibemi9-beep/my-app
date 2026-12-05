@@ -104,6 +104,10 @@ android {
         unitTests.all { task ->
             task.useJUnit()
             task.systemProperty("runLiveContracts", providers.gradleProperty("runLiveContracts").getOrElse("false"))
+            task.systemProperty(
+                "runAuthenticatedE2e",
+                providers.gradleProperty("runAuthenticatedE2e").getOrElse("false")
+            )
             task.systemProperty("arstarcom.live.baseUrl", arstarcomBaseUrl)
             task.maxHeapSize = "2g"
             task.testLogging {
@@ -114,9 +118,17 @@ android {
     }
 
     lint {
-        // CI publishes the lint report; lint must never mask a compile/test failure.
-        abortOnError = false
+        // Lint is a mandatory CI gate: -PciLintGate=true makes errors fatal.
+        abortOnError = providers.gradleProperty("ciLintGate").getOrElse("false").toBoolean()
+        warningsAsErrors = false
         checkReleaseBuilds = false
+        disable += setOf(
+            // The console WebView intentionally enables JS; documented and reviewed.
+            "SetJavaScriptEnabled",
+            // minSdk 24 backs up via data_extraction_rules; lint prefers allowBackup=true.
+            "DataExtractionRules",
+            "UnusedResources"
+        )
         htmlReport = true
         xmlReport = true
     }

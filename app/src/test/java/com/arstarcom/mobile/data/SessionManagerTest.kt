@@ -108,11 +108,21 @@ class SessionManagerTest {
     }
 
     @Test
-    fun `publish scope detection is exact and case-insensitive`() {
+    fun `publish scope detection matches the backend rules`() {
         assertTrue(session(scopes = listOf("brandmind:publish")).publishUnlocked)
         assertTrue(session(scopes = listOf("brandmind:PUBLISH")).publishUnlocked)
+        // The backend accepts brandmind:write wherever publish is required.
+        assertTrue(session(scopes = listOf("brandmind:write")).publishUnlocked)
         assertFalse(session(scopes = listOf("brandmind:read", "brandmind:drafts")).publishUnlocked)
         assertFalse(session(scopes = listOf("brandmind:publisher")).publishUnlocked)
+    }
+
+    @Test
+    fun `draft permission matches the backend requireIntegrationScope rules`() {
+        assertTrue(session(scopes = listOf("brandmind:drafts")).canDraft)
+        assertTrue(session(scopes = listOf("brandmind:write")).canDraft)
+        assertFalse(session(scopes = listOf("brandmind:read")).canDraft)
+        assertFalse(session(scopes = listOf("brandmind:schedule")).canDraft)
     }
 
     @Test

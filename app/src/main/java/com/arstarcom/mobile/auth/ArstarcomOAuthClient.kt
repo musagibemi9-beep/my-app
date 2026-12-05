@@ -237,11 +237,19 @@ data class OAuthSession(
         accessToken.isNotBlank() && atEpochMs + skewMs < accessTokenExpiresAtEpochMs
 
     /**
+     * Draft creation is allowed with `brandmind:drafts` or the broader
+     * `brandmind:write` — exactly what the backend's `requireIntegrationScope` accepts.
+     */
+    val canDraft: Boolean
+        get() = scopes.any { it.equals("brandmind:drafts", true) || it.equals("brandmind:write", true) }
+
+    /**
      * Publishing is only enabled when the platform actually granted the scope.
      * The server remains the final authority; this only prevents the UI from
      * offering an action the token can never perform.
      */
-    val publishUnlocked: Boolean get() = scopes.any { it.equals("brandmind:publish", ignoreCase = true) }
+    val publishUnlocked: Boolean
+        get() = scopes.any { it.equals("brandmind:publish", true) || it.equals("brandmind:write", true) }
 
     companion object {
         fun fromToken(

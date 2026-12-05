@@ -52,12 +52,22 @@ class SessionManager(
 ) {
     private val lock = Any()
 
+    /** Why a native session is absent, so the UI can prompt the right action. */
+    enum class SignedOutReason { NONE, NEVER_SIGNED_IN, EXPIRED_OR_REVOKED }
+
+    private var signedOutReason: SignedOutReason = SignedOutReason.NEVER_SIGNED_IN
+
+    fun reason(): SignedOutReason = signedOutReason
+
     fun currentSession(): OAuthSession? = store.session()
 
     fun isSignedIn(): Boolean = store.session()?.accessToken?.isNotBlank() == true
 
     fun saveInitial(session: OAuthSession) {
-        synchronized(lock) { store.saveSession(session) }
+        synchronized(lock) {
+            store.saveSession(session)
+            signedOutReason = SignedOutReason.NONE
+        }
     }
 
     /**
@@ -75,7 +85,7 @@ class SessionManager(
         val refreshed = refresher(endpoints, session.clientId, session.refreshToken)
             .getOrElse {
                 if (it is com.arstarcom.mobile.net.ApiFailure && it.statusCode in 400..401) {
-                    signOut()
+                    signOut(SignedOutReason.EXPIRED_OR_REVOKED)
                 }
                 return null
             }
@@ -91,7 +101,10 @@ class SessionManager(
         return updated.accessToken
     }
 
-    fun signOut() {
-        synchronized(lock) { store.clearSession() }
+    fun signOut(reason: SignedOutReason = SignedOutReason.NEVER_SIGNED_IN) {
+        synchronized(lock) {
+            store.clearSession()
+            signedOutReason = reason
+        }
     }
 }

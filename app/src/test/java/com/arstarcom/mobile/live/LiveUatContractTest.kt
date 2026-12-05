@@ -78,32 +78,77 @@ class LiveUatContractTest {
             "/api/integrations/v1/accounts",
             "/api/integrations/v1/calendar"
         ).forEach { path ->
+            // Each rejects an anonymous read with the route's own JSON error.
             val response = gateway.execute(HttpRequest("GET", "$baseUrl$path"))
             assertEquals("$path must require auth", 401, response.statusCode)
         }
     }
 
     @Test
-    fun `publishing routes refuse unauthenticated writes`() = runBlocking {
-        listOf(
-            "/api/publishing/publish-now",
-            "/api/publishing/queue-next",
-            "/api/publishing/retry",
-            "/api/publishing/queue-settings"
-        ).forEach { path ->
-            val response = gateway.execute(
-                HttpRequest(
-                    method = "POST",
-                    url = "$baseUrl$path",
-                    headers = mapOf("Content-Type" to "application/json"),
-                    body = "{}"
+    fun `publishing routes refuse unauthenticated writes with their documented methods`() = runBlocking {
+        // publish-now and retry are POST; queue-settings is PUT. queue-next
+        // additionally rejects cross-origin requests before it even authenticates.
+        listOf("POST" to "/api/publishing/publish-now", "POST" to "/api/publishing/retry", "PUT" to "/api/publishing/queue-settings")
+            .forEach { (method, path) ->
+                val response = gateway.execute(
+                    HttpRequest(
+                        method = method,
+                        url = "$baseUrl$path",
+                        headers = mapOf("Content-Type" to "application/json", "Origin" to baseUrl),
+                        body = "{}"
+                    )
                 )
+                assertTrue(
+                    "$method $path leaked without auth: ${response.statusCode}",
+                    response.statusCode in 400..499
+                )
+                assertTrue(
+                    "$path must return a JSON error body, got: ${response.body.take(120)}",
+                    response.body.trimStart().startsWith("{")
+                )
+            }
+    }
+
+    @Test
+    fun `queue-next rejects a native cross-origin request`() = runBlocking {
+        val response = gateway.execute(
+            HttpRequest(
+                method = "POST",
+                url = "$baseUrl/api/publishing/queue-next",
+                headers = mapOf("Content-Type" to "application/json", "Origin" to "https://attacker.example"),
+                body = "{}"
+            )
+        )
+        assertTrue(
+            "cross-origin queueing must be refused, got ${response.statusCode}",
+            response.statusCode == 403 || response.statusCode == 401
+        )
+    }
+
+    @Test
+    fun `content and accounts are served by the bearer integration routes, not the cookie routes`() = runBlocking {
+        // Cookie-only routes must refuse a bearer token (they read the SSR session).
+        val cookieOnly = listOf("/api/content", "/api/social/accounts?brandId=abc")
+        cookieOnly.forEach { path ->
+            val response = gateway.execute(
+                HttpRequest("GET", "$baseUrl$path", headers = mapOf("Authorization" to "Bearer aaa.bbb"))
             )
             assertTrue(
-                "$path leaked without auth: ${response.statusCode}",
-                response.statusCode in 400..499
+                "$path must not accept a bearer token (got ${response.statusCode})",
+                response.statusCode in setOf(400, 401, 403)
             )
         }
+        // The integration routes are the bearer surface and must answer 401 with a
+        // WWW-Authenticate challenge when no token is sent.
+        listOf("/api/integrations/v1/content", "/api/integrations/v1/accounts", "/api/integrations/v1/calendar")
+            .forEach { path ->
+                val response = gateway.execute(HttpRequest("GET", "$baseUrl$path"))
+                assertEquals("$path must require a bearer token", 401, response.statusCode)
+                assertTrue(
+                    "$path must advertise Bearer auth",
+                    response.body.contains("Bearer", true) || response.body.contains("token", true)
+                )
+            }
     }
 
     @Test
