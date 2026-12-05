@@ -64,7 +64,7 @@ class SessionManagerTest {
         )
 
         assertEquals("access-2", manager.validAccessToken())
-        val persisted = store.session()!!
+        val persisted = requireNotNull(store.session())
         assertEquals("access-2", persisted.accessToken)
         assertEquals("refresh-2", persisted.refreshToken)
         assertEquals(now + 3_600_000, persisted.accessTokenExpiresAtEpochMs)
