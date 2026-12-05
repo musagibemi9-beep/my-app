@@ -93,7 +93,7 @@ jobs:
             {
               echo "## Test failures"
               echo '```'
-              grep -E "FAILED|AssertionError|expected|What went wrong|Exception" /tmp/test.log | head -200
+              grep -E "FAILED|AssertionError|expected|actual|What went wrong|Exception|at com\.arstarcom|at com\.example" /tmp/test.log | head -250
               echo '```'
             } >> "$GITHUB_STEP_SUMMARY"
           fi

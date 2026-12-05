@@ -149,8 +149,13 @@ class RepositoryContractTest {
     fun `html error pages raise a parse error rather than an empty list`() = runTest {
         val (repo, _) = repository { HttpResponse(200, "<!doctype html><html><body>Vercel</body></html>") }
         val result = repo.loadContent("b-1")
-        assertTrue(result.isFailure)
-        assertTrue(result.exceptionOrNull()?.message?.contains("Unsupported response shape") == true)
+
+        assertTrue("expected failure, got $result", result.isFailure)
+        val error = result.exceptionOrNull()
+        assertTrue(
+            "expected ModelParseException, got ${error?.javaClass?.name}: ${error?.message}",
+            error is ModelParseException
+        )
     }
 
     @Test
