@@ -113,6 +113,35 @@ jobs:
       - name: Assemble release APK (unsigned unless signing secrets provided)
         run: ./gradlew --no-daemon :app:assembleRelease --stacktrace
 
+      - name: Report test evidence
+        if: always()
+        run: |
+          python3 - <<'PY'
+          import glob, os, xml.etree.ElementTree as ET
+          total = failures = errors = skipped = 0
+          suites = []
+          for path in glob.glob("app/build/test-results/**/*.xml", recursive=True):
+              try:
+                  root = ET.parse(path).getroot()
+              except Exception:
+                  continue
+              if root.tag != "testsuite":
+                  continue
+              name = root.get("name", os.path.basename(path))
+              t = int(root.get("tests", 0)); f = int(root.get("failures", 0))
+              e = int(root.get("errors", 0)); sk = int(root.get("skipped", 0))
+              total += t; failures += f; errors += e; skipped += sk
+              suites.append((name, t, f, e, sk, float(root.get("time", 0) or 0)))
+          print(f"::notice title=Test totals::{total} tests, {failures} failures, {errors} errors, {skipped} skipped")
+          for name, t, f, e, sk, tm in sorted(suites):
+              print(f"::notice title={name}::{t} tests, {f} failed, {e} errors, {sk} skipped ({tm:.1f}s)")
+          with open("test-summary.txt", "w") as fh:
+              fh.write(f"total={total} failures={failures} errors={errors} skipped={skipped}\n")
+              for name, t, f, e, sk, tm in sorted(suites):
+                  fh.write(f"{name}: {t} tests, {f} failed, {e} errors, {sk} skipped\n")
+          PY
+          cat test-summary.txt >> "$GITHUB_STEP_SUMMARY"
+
       - name: Collect artifacts
         if: always()
         run: |

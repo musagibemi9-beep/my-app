@@ -135,6 +135,72 @@ class LiveUatContractTest {
     }
 
     @Test
+    fun `dynamic client registration accepts the Android callback scheme`() = runBlocking {
+        val endpoints = ArstarcomOAuthClient(gateway).discover(baseUrl).getOrThrow()
+        val client = ArstarcomOAuthClient(gateway)
+            .registerClient(endpoints, OAuth2PkceFlow.REDIRECT_URI)
+            .getOrElse { error ->
+                throw AssertionError(
+                    "Native sign-in is blocked: production refused client registration (${error.message})",
+                    error
+                )
+            }
+        assertTrue("client_id must be issued", client.clientId.isNotBlank())
+        assertTrue(
+            "registered redirect_uris must include ${OAuth2PkceFlow.REDIRECT_URI}, got ${client.redirectUris}",
+            client.redirectUris.isEmpty() || client.redirectUris.contains(OAuth2PkceFlow.REDIRECT_URI)
+        )
+        assertEquals("public client", "none", client.authMethod)
+    }
+
+    @Test
+    fun `registered client reaches the consent screen instead of being rejected`() = runBlocking {
+        val endpoints = ArstarcomOAuthClient(gateway).discover(baseUrl).getOrThrow()
+        val client = ArstarcomOAuthClient(gateway)
+            .registerClient(endpoints, OAuth2PkceFlow.REDIRECT_URI)
+            .getOrThrow()
+        val request = OAuth2PkceFlow.buildAuthorizationRequest(
+            authorizationEndpoint = endpoints.authorizationEndpoint,
+            clientId = client.clientId,
+            scopes = listOf("brandmind:read", "brandmind:drafts")
+        )
+        val response = gateway.execute(HttpRequest("GET", request.authorizationUrl))
+
+        val location = response.body
+        assertTrue(
+            "expected a login redirect (302/307) or consent page (200), got ${response.statusCode}: ${location.take(300)}",
+            response.statusCode == 200 || response.statusCode in setOf(302, 307)
+        )
+        assertTrue(
+            "authorize must not report invalid_client for a freshly registered client",
+            !response.body.contains("invalid_client") && response.statusCode != 400
+        )
+    }
+
+    @Test
+    fun `MCP endpoint requires OAuth and advertises protected resource metadata`() = runBlocking {
+        val response = gateway.execute(
+            HttpRequest(
+                method = "POST",
+                url = "$baseUrl/api/mcp",
+                headers = mapOf("Content-Type" to "application/json", "Accept" to "application/json"),
+                body = """{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"arstarcom-android-ci","version":"1.0"}}}"""
+            )
+        )
+        assertTrue(
+            "MCP must be auth-gated, got ${response.statusCode}",
+            response.statusCode == 401 || response.statusCode == 403
+        )
+        val metadata = gateway.execute(
+            HttpRequest("GET", "$baseUrl/.well-known/oauth-protected-resource")
+        )
+        assertTrue(
+            "protected resource metadata must be published, got ${metadata.statusCode}",
+            metadata.statusCode in 200..299
+        )
+    }
+
+    @Test
     fun `public web surfaces and health endpoints stay reachable`() = runBlocking {
         listOf("/", "/login", "/dashboard", "/api/health", "/api/mcp/health").forEach { path ->
             val response = gateway.execute(HttpRequest("GET", "$baseUrl$path"))
