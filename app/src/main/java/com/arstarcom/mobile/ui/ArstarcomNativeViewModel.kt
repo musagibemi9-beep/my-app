@@ -21,7 +21,7 @@ import com.arstarcom.mobile.data.SessionStore
 import com.arstarcom.mobile.data.WorkspaceProfile
 import com.arstarcom.mobile.data.WorkspaceSnapshot
 import com.arstarcom.mobile.data.Brand
-import com.arstarcom.mobile.BuildConfig
+import com.example.BuildConfig
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
