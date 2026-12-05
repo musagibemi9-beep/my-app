@@ -362,7 +362,10 @@ class AuthenticatedEndToEndTest {
         val env = supabaseEnv()
         val session = passwordSignIn(env)
         val granted = authorize(env, session, SCOPES)
-            ?: assumeTrue("platform gated the grant", false)
+        if (granted == null) {
+            assumeTrue("the platform gated the grant (MFA step-up or browser login)", false)
+            return@runBlocking
+        }
 
         val repo = repository(granted.first, granted.second.split(" ").filter(String::isNotBlank))
         val profile = repo.loadProfile().getOrThrow()
@@ -374,7 +377,10 @@ class AuthenticatedEndToEndTest {
                 "selectable=${profile.selectableBrands.size}"
         )
         val brand = profile.selectableBrands.firstOrNull()
-            ?: assumeTrue("demo account has no active brand", false)
+        if (brand == null) {
+            assumeTrue("the demo account has no active brand", false)
+            return@runBlocking
+        }
 
         val content = repo.loadContent(brand.id).getOrThrow()
         val accounts = repo.loadAccounts(brand.id).getOrThrow()
@@ -393,13 +399,22 @@ class AuthenticatedEndToEndTest {
         val env = supabaseEnv()
         val session = passwordSignIn(env)
         val granted = authorize(env, session, SCOPES)
-            ?: assumeTrue("platform gated the grant", false)
+        if (granted == null) {
+            assumeTrue("the platform gated the grant (MFA step-up or browser login)", false)
+            return@runBlocking
+        }
         val scopes = granted.second.split(" ").filter(String::isNotBlank)
-        assumeTrue("grant lacks the drafts permission: $scopes", scopes.contains("brandmind:drafts") || scopes.contains("brandmind:write"))
+        assumeTrue(
+            "the grant lacks the drafts permission: $scopes",
+            scopes.contains("brandmind:drafts") || scopes.contains("brandmind:write")
+        )
 
         val repo = repository(granted.first, scopes)
         val brand = repo.loadProfile().getOrThrow().selectableBrands.firstOrNull()
-            ?: assumeTrue("demo account has no active brand", false)
+        if (brand == null) {
+            assumeTrue("the demo account has no active brand", false)
+            return@runBlocking
+        }
 
         val title = "Android E2E ${System.currentTimeMillis()}"
         val draft = repo.createDraft(
@@ -450,7 +465,10 @@ class AuthenticatedEndToEndTest {
         val env = supabaseEnv()
         val session = passwordSignIn(env)
         val granted = authorize(env, session, SCOPES)
-            ?: assumeTrue("platform gated the grant", false)
+        if (granted == null) {
+            assumeTrue("the platform gated the grant (MFA step-up or browser login)", false)
+            return@runBlocking
+        }
         val scopes = granted.second.split(" ").filter(String::isNotBlank)
 
         val withoutPublish = scopes.filter { it != "brandmind:publish" && it != "brandmind:write" }
