@@ -25,17 +25,26 @@ class ModelParseException(message: String, cause: Throwable? = null) : Exception
 
 internal fun JsonElement.asRows(vararg envelopeKeys: String): List<JsonObject> {
     val element = this
-    return when {
-        element is JsonArray -> element.mapNotNull { runCatching { it.jsonObject }.getOrNull() }
-        element is JsonObject -> {
+    return when (element) {
+        is JsonArray -> element.mapNotNull { runCatching { it.jsonObject }.getOrNull() }
+        is JsonObject -> {
             val direct = envelopeKeys.firstNotNullOfOrNull { key ->
-                element[key]?.let { inner ->
-                    runCatching { inner.jsonArray.mapNotNull { item -> runCatching { item.jsonObject }.getOrNull() } }.getOrNull()
-                }
+                val inner = element[key] ?: return@firstNotNullOfOrNull null
+                if (inner !is JsonArray) return@firstNotNullOfOrNull null
+                inner.mapNotNull { item -> runCatching { item.jsonObject }.getOrNull() }
             }
-            direct ?: emptyList()
+            when {
+                direct != null -> direct
+                // An empty object legitimately means "no rows yet".
+                element.isEmpty() -> emptyList()
+                // Unknown object shape (e.g. a single row): treat the object itself as one row.
+                else -> listOf(element)
+            }
         }
-        else -> emptyList()
+        // A string/primitive body is never a collection: fail instead of showing an empty screen.
+        else -> throw ModelParseException(
+            "Expected a JSON array or object with one of ${envelopeKeys.joinToString()} but received ${element::class.simpleName}"
+        )
     }
 }
 

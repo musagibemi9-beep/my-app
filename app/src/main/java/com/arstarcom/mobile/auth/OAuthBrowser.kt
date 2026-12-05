@@ -14,7 +14,9 @@ object OAuthRedirect {
     fun isConsentRedirect(rawUrl: String?): Boolean {
         if (rawUrl.isNullOrBlank()) return false
         val uri = runCatching { java.net.URI(rawUrl) }.getOrNull() ?: return false
+        val path = uri.path.orEmpty()
         return uri.scheme.equals(OAuth2PkceFlow.REDIRECT_SCHEME, true) &&
-            uri.host.equals(OAuth2PkceFlow.REDIRECT_HOST, true)
+            uri.host.equals(OAuth2PkceFlow.REDIRECT_HOST, true) &&
+            (path == "/callback" || path.startsWith("/callback/"))
     }
 }
