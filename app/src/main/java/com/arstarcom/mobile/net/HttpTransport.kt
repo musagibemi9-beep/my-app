@@ -75,7 +75,13 @@ object UrlConnectionHttpGateway : HttpGateway {
         java.net.URLEncoder.encode(value, Charsets.UTF_8.name())
 }
 
-data class ApiFailure(val statusCode: Int, val message: String, val body: String = "") : Exception(message)
+class ApiFailure(
+    val statusCode: Int,
+    val apiMessage: String,
+    val body: String = ""
+) : Exception(apiMessage) {
+    override val message: String get() = apiMessage
+}
 
 internal val ApiJson = Json {
     ignoreUnknownKeys = true

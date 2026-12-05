@@ -408,8 +408,13 @@ class ArstarcomRepository(
 }
 
 private fun JsonObject.toWorkspaceProfile(): WorkspaceProfile {
-    val brandRows = (this["brands"] ?: this["workspaces"] ?: this["data"])
-        ?.let { runCatching { it.asRows() }.getOrNull() }
+    val brandRows: List<JsonObject> = (this["brands"] ?: this["workspaces"] ?: this["data"])
+        ?.let { element ->
+            runCatching {
+                (element as? kotlinx.serialization.json.JsonArray)
+                    ?.mapNotNull { row -> runCatching { row.jsonObject }.getOrNull() }
+            }.getOrNull()
+        }
         .orEmpty()
     val user = this.obj("user", "profile", "account")
     return WorkspaceProfile(
