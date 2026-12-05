@@ -92,6 +92,9 @@ android {
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
+        // minSdk 24: java.time (timestamp parsing + schedule formatting) needs
+        // core library desugaring instead of a silent API-26 requirement.
+        isCoreLibraryDesugaringEnabled = true
     }
 
     buildFeatures {
@@ -154,6 +157,7 @@ dependencies {
     implementation(libs.androidx.material3)
     implementation(libs.androidx.material.icons.extended)
     implementation(libs.kotlinx.serialization.json)
+    coreLibraryDesugaring(libs.desugar.jdk.libs)
 
     debugImplementation(libs.androidx.ui.tooling)
     debugImplementation(libs.androidx.compose.ui.test.manifest)
