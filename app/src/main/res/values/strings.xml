@@ -1,0 +1,19 @@
+<resources>
+    <string name="app_name">ARSTARCOM</string>
+    <string name="tagline">All-in-One Social Studio</string>
+    <string name="nav_home">Home</string>
+    <string name="nav_create">Create</string>
+    <string name="nav_calendar">Calendar</string>
+    <string name="nav_brands">Brands</string>
+    <string name="nav_more">More</string>
+    <string name="cd_brand_logo">ARSTARCOM logo</string>
+    <string name="cd_refresh_page">Refresh workspace</string>
+    <string name="cd_system_status">Live production status</string>
+    <string name="cd_open_in_browser">Open current page in browser</string>
+    <string name="cd_go_back">Navigate back</string>
+    <string name="offline_title">Unable to reach ARSTARCOM</string>
+    <string name="offline_body">Check your internet connection and retry. Your live workspace on arstarcom.vercel.app requires network connectivity.</string>
+    <string name="action_retry">Retry</string>
+    <string name="action_open_browser">Open in Browser</string>
+    <string name="google_oauth_banner">Google Sign-In opened in Chrome Custom Tabs because Google blocks embedded WebViews. Email/password, magic link, and phone sign-in work directly inside the app.</string>
+</resources>
