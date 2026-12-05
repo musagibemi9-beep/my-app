@@ -21,7 +21,7 @@ import com.arstarcom.mobile.data.SessionStore
 import com.arstarcom.mobile.data.WorkspaceProfile
 import com.arstarcom.mobile.data.WorkspaceSnapshot
 import com.arstarcom.mobile.data.Brand
-import com.arstarcom.mobile.config.ArstarcomConfig
+import com.arstarcom.mobile.BuildConfig
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -45,7 +45,7 @@ enum class NoticeActionKind { REAUTHORIZE, RETRY, DISMISS, SIGN_IN }
 data class LibraryFilter(val label: String, val status: String?)
 
 data class NativeUiState(
-    val baseUrl: String = ArstarcomConfig.baseUrl,
+    val baseUrl: String = BuildConfig.ARSTARCOM_BASE_URL,
     val tab: NativeTab = NativeTab.DASHBOARD,
     val isSignedIn: Boolean = false,
     val isAuthorizing: Boolean = false,
@@ -79,7 +79,7 @@ class ArstarcomNativeViewModel(
     private val sessionManager: SessionManager,
     private val store: SessionStore,
     private val repository: ArstarcomRepository,
-    private val baseUrl: String = ArstarcomConfig.baseUrl
+    private val baseUrl: String = BuildConfig.ARSTARCOM_BASE_URL
 ) : ViewModel() {
 
     private val _state = MutableStateFlow(NativeUiState(baseUrl = baseUrl))
@@ -115,13 +115,16 @@ class ArstarcomNativeViewModel(
      * endpoints, ensures a dynamically-registered public client exists for this
      * install, then returns the URL the platform browser must open.
      */
-    fun beginSignIn(): String? {
-        if (_state.value.isAuthorizing) return null
+    /**
+     * Starts the real OAuth 2.1 + PKCE authorization: discovers production
+     * endpoints, ensures a dynamically-registered public client exists for this
+     * install, then hands the consent URL to [onAuthorizationUrl].
+     */
+    fun beginSignIn(onAuthorizationUrl: (String) -> Unit) {
+        if (_state.value.isAuthorizing) return
         _state.update { it.copy(isAuthorizing = true) }
-        var launchUrl: String? = null
         viewModelScope.launch {
-            val endpointsResult = oauth.discover(baseUrl)
-            val endpoints = endpointsResult.getOrElse {
+            val endpoints = oauth.discover(BuildConfig.ARSTARCOM_BASE_URL).getOrElse {
                 showNotice("Cannot reach ARSTARCOM sign-in: ${it.message}", isError = true, retry = true)
                 _state.update { s -> s.copy(isAuthorizing = false) }
                 return@launch
@@ -143,10 +146,9 @@ class ArstarcomNativeViewModel(
                 scopes = REQUESTED_SCOPES
             )
             pendingAuth = request
-            launchUrl = request.authorizationUrl
             _state.update { it.copy(isAuthorizing = false) }
+            onAuthorizationUrl(request.authorizationUrl)
         }
-        return launchUrl
     }
 
     /** Called from the Activity when Chrome Custom Tabs returns the deep link. */
@@ -194,10 +196,10 @@ class ArstarcomNativeViewModel(
     }
 
     /** Re-runs the consent flow to grant scopes the current token lacks. */
-    fun reauthorize(): String? {
+    fun reauthorize(onAuthorizationUrl: (String) -> Unit) {
         sessionManager.signOut()
         _state.update { it.copy(isSignedIn = false, canPublish = false, grantedScopes = emptyList(), snapshot = null) }
-        return beginSignIn()
+        beginSignIn(onAuthorizationUrl)
     }
 
     fun signOut() {
@@ -436,8 +438,6 @@ class ArstarcomNativeViewModel(
         _state.update { s -> s.copy(notices = s.notices.filterNot { it.id == id }) }
     }
 
-    fun signInUrl(): String? = beginSignIn()
-
     companion object {
         /**
          * Scopes requested at consent. The web app's OAuth consent screen decides
@@ -456,7 +456,7 @@ class ArstarcomNativeViewModel(
             sessionManager: SessionManager,
             store: SessionStore,
             repository: ArstarcomRepository,
-            baseUrl: String = ArstarcomConfig.baseUrl
+            baseUrl: String = BuildConfig.ARSTARCOM_BASE_URL
         ): ViewModelProvider.Factory = object : ViewModelProvider.Factory {
             @Suppress("UNCHECKED_CAST")
             override fun <T : ViewModel> create(modelClass: Class<T>): T =

@@ -23,8 +23,8 @@ import kotlinx.serialization.json.put
  * unavailable the caller receives an [ApiFailure] or [UnsignedInError].
  *
  * Two complementary server surfaces are supported:
- *  - `/api/integrations/v1/*` (public, scope-guarded read + drafts)
- *  - session-scoped `/api/*` routes (workspace, publishing, publishing queue)
+ *  - integrations read/draft routes (public, scope-guarded)
+ *  - session-scoped routes (workspace, publishing, publishing queue)
  */
 class ArstarcomRepository(
     private val baseUrl: String,

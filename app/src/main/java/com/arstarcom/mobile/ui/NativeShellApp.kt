@@ -134,9 +134,9 @@ fun ArstarcomNativeApp(
                                             viewModel.dismissNotice(latest.id)
                                             when (action.kind) {
                                                 NoticeActionKind.REAUTHORIZE ->
-                                                    viewModel.reauthorize()?.let(onLaunchSignIn)
+                                                    viewModel.reauthorize(onLaunchSignIn)
                                                 NoticeActionKind.SIGN_IN ->
-                                                    viewModel.beginSignIn()?.let(onLaunchSignIn)
+                                                    viewModel.beginSignIn(onLaunchSignIn)
                                                 NoticeActionKind.RETRY -> viewModel.refreshAll()
                                                 NoticeActionKind.DISMISS -> Unit
                                             }
@@ -160,7 +160,7 @@ fun ArstarcomNativeApp(
                     if (!state.isSignedIn) {
                         SignInScreen(
                             state = state,
-                            onSignIn = { viewModel.beginSignIn()?.let(onLaunchSignIn) },
+                            onSignIn = { viewModel.beginSignIn(onLaunchSignIn) },
                             onOpenWebConsole = onOpenWebConsole
                         )
                     } else {
@@ -184,7 +184,7 @@ fun ArstarcomNativeApp(
                                 onSaveDraft = viewModel::saveDraft,
                                 onPublishNow = viewModel::publishNow,
                                 onRetry = viewModel::retryPublish,
-                                onReauthorize = { viewModel.reauthorize()?.let(onLaunchSignIn) }
+                                onReauthorize = { viewModel.reauthorize(onLaunchSignIn) }
                             )
                             NativeTab.QUEUE -> QueueScreen(
                                 state = state,
@@ -196,7 +196,7 @@ fun ArstarcomNativeApp(
                             NativeTab.ACCOUNT -> AccountScreen(
                                 state = state,
                                 onSignOut = viewModel::signOut,
-                                onReauthorize = { viewModel.reauthorize()?.let(onLaunchSignIn) },
+                                onReauthorize = { viewModel.reauthorize(onLaunchSignIn) },
                                 onOpenWebConsole = onOpenWebConsole
                             )
                         }
