@@ -21,7 +21,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AccountCircle
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Apps
-import androidx.compose.material.icons.filled.CloudOff
+import androidx.compose.material.icons.filled.Language
 import androidx.compose.material.icons.filled.Dashboard
 import androidx.compose.material.icons.filled.ErrorOutline
 import androidx.compose.material.icons.filled.FolderCopy
@@ -268,7 +268,7 @@ private fun NativeTopBar(
                     Icon(Icons.Filled.Refresh, contentDescription = "Refresh workspace")
                 }
                 IconButton(onClick = onOpenWebConsole, modifier = Modifier.testTag("native_web_console")) {
-                    Icon(Icons.Filled.Apps, contentDescription = "Open full web console")
+                    Icon(Icons.Filled.Language, contentDescription = "Open full web console")
                 }
             }
             if (state.isRefreshing || state.isAuthorizing) {
