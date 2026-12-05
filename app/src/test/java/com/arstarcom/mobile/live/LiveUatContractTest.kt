@@ -39,7 +39,7 @@ class LiveUatContractTest {
     }
 
     @Test
-    fun `production publishes a valid OAuth discovery document`() = runBlocking {
+    fun `production publishes a valid OAuth discovery document`(): Unit = runBlocking {
         val endpoints = ArstarcomOAuthClient(gateway).discover(baseUrl).getOrThrow()
         assertEquals(baseUrl, endpoints.issuer)
         assertTrue(endpoints.authorizationEndpoint.startsWith("https://"))
@@ -56,7 +56,7 @@ class LiveUatContractTest {
     }
 
     @Test
-    fun `authorization endpoint rejects an unknown client instead of issuing a code`() = runBlocking {
+    fun `authorization endpoint rejects an unknown client instead of issuing a code`(): Unit = runBlocking {
         val request = OAuth2PkceFlow.buildAuthorizationRequest(
             authorizationEndpoint = "$baseUrl/oauth/authorize",
             clientId = "arstarcom-android-ci-nonexistent-client",
@@ -71,7 +71,7 @@ class LiveUatContractTest {
     }
 
     @Test
-    fun `integration API refuses unauthenticated reads`() = runBlocking {
+    fun `integration API refuses unauthenticated reads`(): Unit = runBlocking {
         listOf(
             "/api/integrations/v1/profile",
             "/api/integrations/v1/content",
@@ -85,7 +85,7 @@ class LiveUatContractTest {
     }
 
     @Test
-    fun `publishing routes refuse unauthenticated writes with their documented methods`() = runBlocking {
+    fun `publishing routes refuse unauthenticated writes with their documented methods`(): Unit = runBlocking {
         // publish-now and retry are POST; queue-settings is PUT. queue-next
         // additionally rejects cross-origin requests before it even authenticates.
         listOf("POST" to "/api/publishing/publish-now", "POST" to "/api/publishing/retry", "PUT" to "/api/publishing/queue-settings")
@@ -110,7 +110,7 @@ class LiveUatContractTest {
     }
 
     @Test
-    fun `queue-next rejects a native cross-origin request`() = runBlocking {
+    fun `queue-next rejects a native cross-origin request`(): Unit = runBlocking {
         val response = gateway.execute(
             HttpRequest(
                 method = "POST",
@@ -126,7 +126,7 @@ class LiveUatContractTest {
     }
 
     @Test
-    fun `content and accounts are served by the bearer integration routes, not the cookie routes`() = runBlocking {
+    fun `content and accounts are served by the bearer integration routes, not the cookie routes`(): Unit = runBlocking {
         // Cookie-only routes must refuse a bearer token (they read the SSR session).
         val cookieOnly = listOf("/api/content", "/api/social/accounts?brandId=abc")
         cookieOnly.forEach { path ->
@@ -152,7 +152,7 @@ class LiveUatContractTest {
     }
 
     @Test
-    fun `forged bearer token is rejected with 401 not 500`() = runBlocking {
+    fun `forged bearer token is rejected with 401 not 500`(): Unit = runBlocking {
         val response = gateway.execute(
             HttpRequest(
                 "GET",
@@ -164,7 +164,7 @@ class LiveUatContractTest {
     }
 
     @Test
-    fun `token endpoint rejects a bogus PKCE verifier cleanly`() = runBlocking {
+    fun `token endpoint rejects a bogus PKCE verifier cleanly`(): Unit = runBlocking {
         val result = ArstarcomOAuthClient(gateway)
             .exchangeCode(
                 endpoints = ArstarcomOAuthClient(gateway).discover(baseUrl).getOrThrow(),
@@ -180,7 +180,7 @@ class LiveUatContractTest {
     }
 
     @Test
-    fun `dynamic client registration accepts the Android callback scheme`() = runBlocking {
+    fun `dynamic client registration accepts the Android callback scheme`(): Unit = runBlocking {
         val endpoints = ArstarcomOAuthClient(gateway).discover(baseUrl).getOrThrow()
         val redirectUri = OAuth2PkceFlow.loopbackRedirectUri(43821)
         val client = ArstarcomOAuthClient(gateway)
@@ -200,7 +200,7 @@ class LiveUatContractTest {
     }
 
     @Test
-    fun `registered client reaches the consent screen instead of being rejected`() = runBlocking {
+    fun `registered client reaches the consent screen instead of being rejected`(): Unit = runBlocking {
         val endpoints = ArstarcomOAuthClient(gateway).discover(baseUrl).getOrThrow()
         val redirectUri = OAuth2PkceFlow.loopbackRedirectUri(43821)
         val client = ArstarcomOAuthClient(gateway)
@@ -226,7 +226,7 @@ class LiveUatContractTest {
     }
 
     @Test
-    fun `MCP transport negotiates initialize and gates protected methods`() = runBlocking {
+    fun `MCP transport negotiates initialize and gates protected methods`(): Unit = runBlocking {
         val initialize = gateway.execute(
             HttpRequest(
                 method = "POST",
@@ -267,7 +267,7 @@ class LiveUatContractTest {
     }
 
     @Test
-    fun `public web surfaces answer and health reports its real status`() = runBlocking {
+    fun `public web surfaces answer and health reports its real status`(): Unit = runBlocking {
         listOf("/", "/login", "/dashboard").forEach { path ->
             val response = gateway.execute(HttpRequest("GET", "$baseUrl$path"))
             assertTrue("$path returned ${response.statusCode}", response.statusCode in setOf(200, 302, 307))

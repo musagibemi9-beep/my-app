@@ -181,7 +181,7 @@ class AuthenticatedEndToEndTest {
     // ------------------------------------------------------------------ tests
 
     @Test
-    fun `01 demo account authenticates with the same Supabase identity the app uses`() = runBlocking {
+    fun `01 demo account authenticates with the same Supabase identity the app uses`(): Unit = runBlocking {
         val env = supabaseEnv()
         val token = passwordSignIn(env)
 
@@ -198,7 +198,7 @@ class AuthenticatedEndToEndTest {
     }
 
     @Test
-    fun `02 oauth authorization is granted or explicitly gated`() = runBlocking {
+    fun `02 oauth authorization is granted or explicitly gated`(): Unit = runBlocking {
         val env = supabaseEnv()
         val token = passwordSignIn(env)
         val granted = authorizeOAuth(env, token)
@@ -212,7 +212,7 @@ class AuthenticatedEndToEndTest {
     }
 
     @Test
-    fun `03 repository validates against live contracts without fabricating rows`() = runBlocking {
+    fun `03 repository validates against live contracts without fabricating rows`(): Unit = runBlocking {
         // Without a real bearer token the live routes must refuse: this proves the
         // client reports real errors (item 7) instead of empty data.
         val repo = repository(listOf("brandmind:read", "brandmind:drafts"))
@@ -228,7 +228,7 @@ class AuthenticatedEndToEndTest {
     }
 
     @Test
-    fun `04 draft creation is refused without a valid publish-capable grant`() = runBlocking {
+    fun `04 draft creation is refused without a valid publish-capable grant`(): Unit = runBlocking {
         val repo = repository(listOf("brandmind:read", "brandmind:drafts"))
         val result = repo.createDraft(
             brandId = "00000000-0000-4000-8000-000000000000",
@@ -241,7 +241,7 @@ class AuthenticatedEndToEndTest {
     }
 
     @Test
-    fun `05 publish-now is refused without the publish permission`() = runBlocking {
+    fun `05 publish-now is refused without the publish permission`(): Unit = runBlocking {
         // Read-only grant: the client refuses before the network, and the live
         // route would also refuse. No post is ever created by this test.
         val repo = repository(listOf("brandmind:read"))
@@ -256,7 +256,7 @@ class AuthenticatedEndToEndTest {
     }
 
     @Test
-    fun `06 queue routes refuse a native request without the browser session`() = runBlocking {
+    fun `06 queue routes refuse a native request without the browser session`(): Unit = runBlocking {
         val repo = repository(listOf("brandmind:read"))
         val queue = repo.loadQueueSettings("00000000-0000-4000-8000-000000000000")
         assertTrue(queue.isFailure)
@@ -270,7 +270,7 @@ class AuthenticatedEndToEndTest {
     }
 
     @Test
-    fun `07 profile shape matches the documented backend envelope`() = runBlocking {
+    fun `07 profile shape matches the documented backend envelope`(): Unit = runBlocking {
         // Sanity-check the parser against the documented envelope so a backend
         // shape change breaks CI before it reaches a device.
         val documented = """
