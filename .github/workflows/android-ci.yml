@@ -52,8 +52,35 @@ jobs:
       - name: Verify fresh-clone build contract
         run: ./gradlew --no-daemon help -q
 
+      - name: Compile (diagnosable)
+        run: |
+          set +e
+          ./gradlew --no-daemon :app:compileDebugKotlin :app:compileDebugUnitTestKotlin --stacktrace > /tmp/compile.log 2>&1
+          status=$?
+          if [ $status -ne 0 ]; then
+            {
+              echo "## Compilation diagnostics"
+              echo '```'
+              grep -E "^(e:|w: .*deprecat)|error:|What went wrong|Caused by|^> Task" /tmp/compile.log | head -200
+              echo '```'
+            } >> "$GITHUB_STEP_SUMMARY"
+          fi
+          exit $status
+
       - name: Unit tests (JVM + Robolectric)
-        run: ./gradlew --no-daemon :app:testDebugUnitTest --stacktrace
+        run: |
+          set +e
+          ./gradlew --no-daemon :app:testDebugUnitTest --stacktrace > /tmp/test.log 2>&1
+          status=$?
+          if [ $status -ne 0 ]; then
+            {
+              echo "## Test failures"
+              echo '```'
+              grep -E "FAILED|AssertionError|expected|error:|What went wrong|^> Task|Exception" /tmp/test.log | head -250
+              echo '```'
+            } >> "$GITHUB_STEP_SUMMARY"
+          fi
+          exit $status
 
       - name: Live production contract tests
         run: ./gradlew --no-daemon :app:testDebugUnitTest --tests "com.arstarcom.mobile.live.*" -PrunLiveContracts=true --stacktrace
