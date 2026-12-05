@@ -75,12 +75,15 @@ fun DashboardScreen(
             item {
                 SectionCard(title = "Workspace") {
                     Text(
-                        profile.workspaceName.ifBlank { profile.name.ifBlank { "ARSTARCOM workspace" } },
+                        profile.workspaces.firstOrNull()?.name?.ifBlank { null } ?: "ARSTARCOM workspace",
                         style = MaterialTheme.typography.titleMedium
                     )
+                    val firstWorkspace = profile.workspaces.firstOrNull()
                     val subtitle = listOfNotNull(
-                        profile.plan.takeIf { it.isNotBlank() }?.let { "Plan: $it" },
-                        profile.email.takeIf { it.isNotBlank() }
+                        firstWorkspace?.role?.takeIf { it.isNotBlank() }?.let { "Role: $it" },
+                        profile.selectableBrands.size.takeIf { it > 0 }?.let { "$it brand${if (it == 1) "" else "s"}" },
+                        profile.brands.size.takeIf { it > profile.selectableBrands.size }
+                            ?.let { "${profile.brands.size - profile.selectableBrands.size} archived" }
                     ).joinToString(" · ")
                     if (subtitle.isNotBlank()) {
                         Text(
@@ -251,9 +254,9 @@ private fun ChannelRow(account: SocialAccount) {
         Spacer(Modifier.size(10.dp))
         Column(modifier = Modifier.weight(1f)) {
             Text(account.platformDisplay, style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.Medium)
-            if (account.handle.isNotBlank()) {
+            if (account.label.isNotBlank() && account.username.isNotBlank()) {
                 Text(
-                    account.handle,
+                    "@" + account.username.removePrefix("@"),
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1,

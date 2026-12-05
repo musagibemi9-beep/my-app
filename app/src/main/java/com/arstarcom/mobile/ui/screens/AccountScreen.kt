@@ -51,12 +51,17 @@ fun AccountScreen(
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Icon(Icons.Filled.CloudDone, contentDescription = null, tint = StatusEmerald, modifier = Modifier.size(18.dp))
                 Spacer(Modifier.size(8.dp))
-                Text(
-                    state.profile?.email?.ifBlank { state.profile?.name.orEmpty() }
-                        ?.ifBlank { "Signed in with ARSTARCOM" }
-                        ?: "Signed in with ARSTARCOM",
-                    style = MaterialTheme.typography.bodyMedium
-                )
+                Column {
+                    Text(
+                        state.profile?.workspaces?.firstOrNull()?.name ?: "ARSTARCOM workspace",
+                        style = MaterialTheme.typography.bodyMedium
+                    )
+                    Text(
+                        "Signed in with an ARSTARCOM OAuth grant",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
             }
             if (state.sessionExpiresAtEpochMs != null) {
                 Text(
@@ -116,8 +121,9 @@ fun AccountScreen(
                             Column {
                                 Text(brand.name, style = MaterialTheme.typography.bodySmall)
                                 val meta = listOfNotNull(
-                                    brand.industry.takeIf { it.isNotBlank() },
-                                    brand.role.takeIf { it.isNotBlank() }
+                                    brand.status.takeIf { it.isNotBlank() && !it.equals("active", true) },
+                                    brand.role.takeIf { it.isNotBlank() },
+                                    brand.websiteUrl.takeIf { it.isNotBlank() }
                                 ).joinToString(" · ")
                                 if (meta.isNotBlank()) {
                                     Text(meta, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
