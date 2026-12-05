@@ -7,8 +7,6 @@ import com.arstarcom.mobile.net.HttpGateway
 import com.arstarcom.mobile.net.HttpRequest
 import com.arstarcom.mobile.net.errorMessageFromBody
 import com.arstarcom.mobile.net.stringOrNull
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.buildJsonObject

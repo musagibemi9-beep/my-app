@@ -38,7 +38,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.arstarcom.mobile.data.SocialAccount
-import com.arstarcom.mobile.data.parseEpochMillis
 import com.arstarcom.mobile.ui.EmptyState
 import com.arstarcom.mobile.ui.ErrorInline
 import com.arstarcom.mobile.ui.LoadingRow
@@ -284,6 +283,3 @@ internal fun statusColor(status: String): Color = when (status.lowercase()) {
     "failed", "error" -> StatusRose
     else -> Color(0xFF6500D4)
 }
-
-@Suppress("unused")
-private fun String.toBrandTag(): String = parseEpochMillis(this)?.toString().orEmpty()

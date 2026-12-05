@@ -11,7 +11,6 @@ import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
-import kotlinx.serialization.json.longOrNull
 
 /**
  * Tolerant JSON layer for the ARSTARCOM REST surface.
@@ -44,19 +43,9 @@ internal fun JsonObject.str(vararg keys: String): String? = keys.firstNotNullOfO
     runCatching { this[key]?.jsonPrimitive?.contentOrNull }.getOrNull()?.takeIf { it.isNotBlank() }
 }
 
-internal fun JsonObject.num(vararg keys: String): Long? = keys.firstNotNullOfOrNull { key ->
-    runCatching { this[key]?.jsonPrimitive?.longOrNull }.getOrNull()
-}
-
 internal fun JsonObject.bool(vararg keys: String): Boolean? = keys.firstNotNullOfOrNull { key ->
     runCatching { this[key]?.jsonPrimitive?.booleanOrNull }.getOrNull()
 }
-
-internal fun JsonObject.arr(vararg keys: String): JsonArray? = keys.firstNotNullOfOrNull { key ->
-    runCatching { this[key]?.jsonArray }.getOrNull()
-}
-
-internal fun JsonObject.raw(vararg keys: String): JsonElement? = keys.firstNotNullOfOrNull { key -> this[key] }
 
 internal fun JsonObject.obj(vararg keys: String): JsonObject? = keys.firstNotNullOfOrNull { key ->
     runCatching { this[key]?.jsonObject }.getOrNull()

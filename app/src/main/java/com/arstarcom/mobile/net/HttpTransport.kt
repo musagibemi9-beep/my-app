@@ -4,8 +4,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
-import kotlinx.serialization.json.JsonPrimitive
-import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import java.io.IOException
@@ -112,10 +110,3 @@ internal fun errorMessageFromBody(body: String, fallback: String): String {
 
 private fun kotlinx.serialization.json.JsonElement?.toStringOrNull(): String? =
     runCatching { this?.jsonPrimitive?.content }.getOrNull()?.takeIf { it.isNotBlank() }
-
-internal fun jsonToBody(vararg pairs: Pair<String, kotlinx.serialization.json.JsonElement>): String {
-    val obj: JsonObject = buildJsonObject { pairs.forEach { (k, v) -> put(k, v) } }
-    return ApiJson.encodeToString(JsonObject.serializer(), obj)
-}
-
-internal fun jsonString(value: String) = JsonPrimitive(value)

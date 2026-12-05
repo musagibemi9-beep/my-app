@@ -25,7 +25,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
-import com.arstarcom.mobile.data.QueueSettings
 import com.arstarcom.mobile.ui.NativeUiState
 import com.arstarcom.mobile.ui.SectionCard
 
@@ -141,6 +140,3 @@ internal fun intervalLabel(minutes: Int): String = when {
     minutes % 60 == 0 -> "${minutes / 60}h"
     else -> "${minutes}m"
 }
-
-@Suppress("unused")
-private fun QueueSettings.displayInterval(): String = intervalLabel(intervalMinutes)

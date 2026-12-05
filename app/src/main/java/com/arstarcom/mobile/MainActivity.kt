@@ -8,13 +8,16 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.weight
+import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -25,8 +28,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.arstarcom.mobile.auth.OAuthRedirect
 import com.arstarcom.mobile.ui.ArstarcomNativeApp
 import com.arstarcom.mobile.ui.ArstarcomNativeViewModel
@@ -37,9 +40,6 @@ import com.example.ui.components.ProductionStatusSheet
 import com.example.ui.theme.ArstarcomTheme
 import com.example.ui.web.ArstarcomWebView
 import com.example.ui.web.openInCustomTab
-import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.Scaffold
-import androidx.compose.material3.HorizontalDivider
 
 /**
  * ARSTARCOM Android entry point.
@@ -50,7 +50,7 @@ import androidx.compose.material3.HorizontalDivider
  *    Brand Brain, CRM inbox, Admin) and shares the WebView cookie session.
  *
  * Incoming deep links (`arstarcom://oauth/callback`) complete the native
- * authorization; `ACTION_SEND` text shares land in the Create Studio composer.
+ * authorization; `ACTION_SEND` text shares land in the authenticated Create Studio.
  */
 class MainActivity : ComponentActivity() {
 
@@ -75,13 +75,7 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
 
-        if (intent?.action == Intent.ACTION_SEND && intent.type == "text/plain") {
-            // Share-sheet text lands directly in the authenticated Create Studio.
-            intent.getStringExtra(Intent.EXTRA_TEXT)?.let { text -> launchCreateStudio(text) }
-        }
-        intent?.dataString?.takeIf(OAuthRedirect::isConsentRedirect)?.let { redirect ->
-            nativeViewModel.onAuthorizationRedirect(redirect)
-        }
+        consumeIntent(intent)
 
         setContent {
             ArstarcomTheme {
@@ -109,20 +103,25 @@ class MainActivity : ComponentActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
+        consumeIntent(intent)
+    }
+
+    private fun consumeIntent(intent: Intent?) {
+        if (intent == null) return
         intent.dataString?.takeIf(OAuthRedirect::isConsentRedirect)?.let { redirect ->
             nativeViewModel.onAuthorizationRedirect(redirect)
             return
         }
         if (intent.action == Intent.ACTION_SEND && intent.type == "text/plain") {
-            intent.getStringExtra(Intent.EXTRA_TEXT)?.let { text -> launchCreateStudio(text) }
+            intent.getStringExtra(Intent.EXTRA_TEXT)?.let(::launchCreateStudio)
         }
     }
 
+    /** Share-sheet text opens the authenticated Create Studio on production. */
     private fun launchCreateStudio(sharedText: String) {
         if (sharedText.isBlank()) return
         val encoded = java.net.URLEncoder.encode(sharedText.trim().take(2000), Charsets.UTF_8.name())
-        val url = "${ArstarcomConfig.baseUrl.trimEnd('/')}/dashboard/create?shared=$encoded"
-        openInCustomTab(this, url)
+        openInCustomTab(this, "${ArstarcomConfig.baseUrl.trimEnd('/')}/dashboard/create?shared=$encoded")
     }
 
     override fun onDestroy() {
@@ -136,7 +135,7 @@ private fun WebConsoleSurface(
     viewModel: ArstarcomShellViewModel,
     onBackToNative: () -> Unit
 ) {
-    val state by viewModel.uiState.collectAsStateWithLifecycleCompat()
+    val state by viewModel.uiState.collectAsStateWithLifecycle()
     var showStatus by remember { mutableStateOf(false) }
 
     BackHandler(enabled = true) {
@@ -147,7 +146,7 @@ private fun WebConsoleSurface(
         topBar = {
             Column {
                 Surface(color = MaterialTheme.colorScheme.surface) {
-                    androidx.compose.foundation.layout.Row(
+                    Row(
                         modifier = Modifier.padding(horizontal = 6.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
@@ -196,7 +195,3 @@ private fun WebConsoleSurface(
         )
     }
 }
-
-@Composable
-private fun <T> kotlinx.coroutines.flow.StateFlow<T>.collectAsStateWithLifecycleCompat() =
-    androidx.lifecycle.compose.collectAsStateWithLifecycle(this)
