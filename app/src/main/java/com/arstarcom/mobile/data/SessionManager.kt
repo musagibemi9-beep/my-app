@@ -148,9 +148,9 @@ class SessionManager(
  * only for local identity consistency; this is not signature verification. */
 internal fun oauthTokenSubject(token: String): String? = runCatching {
     val parts = token.split('.')
-    if (parts.size != 2) return null
+    if (parts.size != 2) return@runCatching null
     val payload = String(java.util.Base64.getUrlDecoder().decode(parts[0]), Charsets.UTF_8)
     val obj = ApiJson.parseToJsonElement(payload).jsonObject
-    if (obj["typ"]?.jsonPrimitive?.content != "access") return null
+    if (obj["typ"]?.jsonPrimitive?.content != "access") return@runCatching null
     obj["sub"]?.jsonPrimitive?.content?.takeIf { it.isNotBlank() }
 }.getOrNull()
