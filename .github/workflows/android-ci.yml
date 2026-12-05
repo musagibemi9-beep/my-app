@@ -99,6 +99,29 @@ jobs:
           fi
           exit $status
 
+      - name: Report unit-test evidence
+        if: always()
+        run: |
+          python3 - <<'PY'
+          import glob, xml.etree.ElementTree as ET
+          total = failures = errors = skipped = 0
+          rows = []
+          for path in glob.glob("app/build/test-results/testDebugUnitTest/*.xml"):
+              try:
+                  root = ET.parse(path).getroot()
+              except Exception:
+                  continue
+              if root.tag != "testsuite":
+                  continue
+              t=int(root.get("tests",0)); f=int(root.get("failures",0))
+              e=int(root.get("errors",0)); s=int(root.get("skipped",0))
+              total+=t; failures+=f; errors+=e; skipped+=s
+              rows.append((root.get("name","?"), t, f, e, s))
+          print(f"::notice title=UNIT totals::{total} tests, {failures} failed, {errors} errors, {skipped} skipped")
+          for n,t,f,e,s in sorted(rows):
+              print(f"::notice title=UNIT {n}::{t} tests, {f} failed, {s} skipped")
+          PY
+
       - name: Live production contract tests
         id: live
         run: |
