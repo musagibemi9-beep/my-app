@@ -100,8 +100,11 @@ class ArstarcomRepository(
             status?.takeIf(String::isNotBlank)?.let { add("status=$it") }
             add("limit=${limit.coerceIn(1, 50)}")
         }.joinToString("&")
-        val rows = getJsonRows("/api/content?$query", token, "content", "items", "data")
-            .ifEmpty { getJsonRows("/api/integrations/v1/content?$query", token, "content", "items", "data") }
+        val rows = try {
+            getJsonRows("/api/content?$query", token, "content", "items", "data")
+        } catch (error: ModelParseException) {
+            getJsonRows("/api/integrations/v1/content?$query", token, "content", "items", "data")
+        }
         rows.mapNotNull(ContentItem::from)
     }
 
@@ -155,8 +158,11 @@ class ArstarcomRepository(
 
     suspend fun loadAccounts(brandId: String?): Result<List<SocialAccount>> = authorized { token ->
         val suffix = brandId?.takeIf(String::isNotBlank)?.let { "?brandId=$it" } ?: ""
-        val rows = getJsonRows("/api/social/accounts$suffix", token, "accounts", "data", "socialAccounts")
-            .ifEmpty { getJsonRows("/api/integrations/v1/accounts$suffix", token, "accounts", "data") }
+        val rows = try {
+            getJsonRows("/api/social/accounts$suffix", token, "accounts", "data", "socialAccounts")
+        } catch (error: ModelParseException) {
+            getJsonRows("/api/integrations/v1/accounts$suffix", token, "accounts", "data")
+        }
         rows.mapNotNull(SocialAccount::from)
     }
 
@@ -191,8 +197,11 @@ class ArstarcomRepository(
                 add("end=${java.time.Instant.ofEpochMilli(end)}")
                 add("limit=100")
             }.joinToString("&")
-            val rows = getJsonRows("/api/integrations/v1/calendar?$query", token, "entries", "calendar", "data")
-                .ifEmpty { getJsonRows("/api/content?$query", token, "content", "items", "data") }
+            val rows = try {
+                getJsonRows("/api/integrations/v1/calendar?$query", token, "entries", "calendar", "data")
+            } catch (error: ModelParseException) {
+                getJsonRows("/api/content?$query", token, "content", "items", "data")
+            }
             rows.mapNotNull(CalendarEntry::from)
         }
 
