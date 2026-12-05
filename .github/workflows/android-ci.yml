@@ -58,10 +58,19 @@ jobs:
           ./gradlew --no-daemon :app:compileDebugKotlin :app:compileDebugUnitTestKotlin --stacktrace > /tmp/compile.log 2>&1
           status=$?
           if [ $status -ne 0 ]; then
+            grep -E "^e: " /tmp/compile.log | head -40 | while IFS= read -r line; do
+              escaped=$(printf '%s' "$line" | sed 's/%/%25/g; s/\r//g')
+              file=$(printf '%s' "$line" | sed -n 's|^e: file://\([^:]*\):.*|\1|p')
+              if [ -n "$file" ]; then echo "::error file=$file,title=Kotlin::$escaped"; else echo "::error title=Kotlin::$escaped"; fi
+            done
+            grep -E "What went wrong|Caused by" -A3 /tmp/compile.log | head -20 | while IFS= read -r line; do
+              escaped=$(printf '%s' "$line" | sed 's/%/%25/g; s/\r//g')
+              [ -n "$escaped" ] && echo "::error title=Gradle::$escaped"
+            done
             {
               echo "## Compilation diagnostics"
               echo '```'
-              grep -E "^(e:|w: .*deprecat)|error:|What went wrong|Caused by|^> Task" /tmp/compile.log | head -200
+              grep -E "^e: |What went wrong|Caused by" /tmp/compile.log | head -120
               echo '```'
             } >> "$GITHUB_STEP_SUMMARY"
           fi
