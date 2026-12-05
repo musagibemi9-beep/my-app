@@ -235,7 +235,7 @@ data class OAuthSession(
      * The server remains the final authority; this only prevents the UI from
      * offering an action the token can never perform.
      */
-    val publishUnlocked: Boolean get() = scopes.any { it == "brandmind:publish" }
+    val publishUnlocked: Boolean get() = scopes.any { it.equals("brandmind:publish", ignoreCase = true) }
 
     companion object {
         fun fromToken(

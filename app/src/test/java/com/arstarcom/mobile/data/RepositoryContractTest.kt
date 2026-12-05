@@ -130,7 +130,7 @@ class RepositoryContractTest {
         val items = repo.loadContent("b-1").getOrThrow()
 
         assertEquals(3, items.size)
-        assertEquals(1_766_000_400_000L, items[0].scheduledForEpochMs) // 2026-12-10T09:00:00Z
+        assertEquals(java.time.Instant.parse("2026-12-10T09:00:00Z").toEpochMilli(), items[0].scheduledForEpochMs)
         assertTrue(items[0].isScheduled)
         assertEquals("Recap", items[1].title)
         assertEquals("https://cdn/x.jpg", items[1].thumbnailUrl)
