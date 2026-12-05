@@ -101,7 +101,16 @@ android {
 
     testOptions {
         unitTests.isIncludeAndroidResources = true
-        unitTests.all { it.useJUnit() }
+        unitTests.all { task ->
+            task.useJUnit()
+            task.systemProperty("runLiveContracts", providers.gradleProperty("runLiveContracts").getOrElse("false"))
+            task.systemProperty("arstarcom.live.baseUrl", arstarcomBaseUrl)
+            task.maxHeapSize = "2g"
+            task.testLogging {
+                events("passed", "failed", "skipped")
+                exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL
+            }
+        }
     }
 
     lint {
@@ -133,7 +142,6 @@ dependencies {
     implementation(libs.androidx.material3)
     implementation(libs.androidx.material.icons.extended)
     implementation(libs.kotlinx.serialization.json)
-    implementation(libs.androidx.datastore.preferences)
 
     debugImplementation(libs.androidx.ui.tooling)
     debugImplementation(libs.androidx.compose.ui.test.manifest)

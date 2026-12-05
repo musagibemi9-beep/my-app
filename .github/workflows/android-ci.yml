@@ -55,6 +55,10 @@ jobs:
       - name: Unit tests (JVM + Robolectric)
         run: ./gradlew --no-daemon :app:testDebugUnitTest --stacktrace
 
+      - name: Live production contract tests
+        run: ./gradlew --no-daemon :app:testDebugUnitTest --tests "com.arstarcom.mobile.live.*" -PrunLiveContracts=true --stacktrace
+        continue-on-error: true
+
       - name: Lint
         run: ./gradlew --no-daemon :app:lintDebug --stacktrace
         continue-on-error: true
