@@ -7,6 +7,7 @@ import com.arstarcom.mobile.net.HttpGateway
 import com.arstarcom.mobile.net.HttpRequest
 import com.arstarcom.mobile.net.errorMessageFromBody
 import com.arstarcom.mobile.net.stringOrNull
+import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.buildJsonObject
@@ -23,8 +24,8 @@ import kotlinx.serialization.json.put
  * unavailable the caller receives an [ApiFailure] or [UnsignedInError].
  *
  * Two complementary server surfaces are supported:
- *  - integrations read/draft routes (public, scope-guarded)
- *  - session-scoped routes (workspace, publishing, publishing queue)
+ *  - integrations read and draft routes, which are public but scope-guarded;
+ *  - session-scoped workspace, content and publishing routes.
  */
 class ArstarcomRepository(
     private val baseUrl: String,
@@ -33,6 +34,7 @@ class ArstarcomRepository(
     private val now: () -> Long = System::currentTimeMillis
 ) {
     class UnsignedInError : IllegalStateException("Sign in to ARSTARCOM to use this feature")
+
     class MissingScopeError(val scope: String) :
         IllegalStateException("This action needs the '$scope' scope. Re-authorize to grant it.")
 
@@ -44,11 +46,9 @@ class ArstarcomRepository(
         val token = sessionManager.validAccessToken() ?: return Result.failure(UnsignedInError())
         return runCatching {
             try {
-                // The integrations profile is the only public, scope-guarded identity route.
                 getJson("/api/integrations/v1/profile", token).toWorkspaceProfile()
             } catch (error: ApiFailure) {
                 if (error.statusCode == 404) {
-                    // Fall back to the workspace preferences route used by the web app.
                     getJson("/api/preferences", token).toWorkspaceProfile()
                 } else {
                     throw error
@@ -58,51 +58,52 @@ class ArstarcomRepository(
     }
 
     suspend fun loadBrands(): Result<List<Brand>> = authorized { token ->
-        runCatching {
-            val rows = getJsonRows("/api/integrations/v1/profile", token, "brands", "workspaces", "data")
-            val brands = rows.mapNotNull(Brand::from)
-            if (brands.isNotEmpty()) brands else getJsonRows("/api/brands", token, "brands", "data").mapNotNull(Brand::from)
+        val rows = getJsonRows("/api/integrations/v1/profile", token, "brands", "workspaces", "data")
+        val brands = rows.mapNotNull(Brand::from)
+        if (brands.isNotEmpty()) {
+            brands
+        } else {
+            getJsonRows("/api/brands", token, "brands", "data").mapNotNull(Brand::from)
         }
     }
 
     suspend fun switchWorkspace(brandId: String): Result<Unit> = authorized { token ->
-        runCatching {
-            val body = buildJsonObject { put("brandId", brandId) }.toString()
-            val response = gateway.execute(
-                HttpRequest(
-                    method = "POST",
-                    url = "$cleanBase/api/workspace/switch",
-                    headers = authHeaders(token) + ("Content-Type" to "application/json"),
-                    body = body
-                )
+        val body = buildJsonObject { put("brandId", brandId) }.toString()
+        val response = gateway.execute(
+            HttpRequest(
+                method = "POST",
+                url = "$cleanBase/api/workspace/switch",
+                headers = authHeaders(token) + ("Content-Type" to "application/json"),
+                body = body
             )
-            // The switch is also persisted locally so native calls stay branded
-            // even when the server keeps workspace state in a browser cookie.
-            if (!response.isSuccess && response.statusCode !in intArrayOf(404, 405)) {
-                throw ApiFailure(
-                    response.statusCode,
-                    errorMessageFromBody(response.body, "Workspace switch failed (HTTP ${response.statusCode})"),
-                    response.body
-                )
-            }
+        )
+        // Workspace state may live in a browser cookie on the server; the app keeps
+        // its own selection, so a 404/405 here is not a user-visible failure.
+        if (!response.isSuccess && response.statusCode !in intArrayOf(404, 405)) {
+            throw ApiFailure(
+                response.statusCode,
+                errorMessageFromBody(response.body, "Workspace switch failed (HTTP ${response.statusCode})"),
+                response.body
+            )
         }
     }
 
     // ---------------------------------------------------------------- content
 
-    suspend fun loadContent(brandId: String?, status: String? = null, limit: Int = 25): Result<List<ContentItem>> =
-        authorized { token ->
-            runCatching {
-                val query = buildList {
-                    brandId?.takeIf(String::isNotBlank)?.let { add("brandId=$it") }
-                    status?.takeIf(String::isNotBlank)?.let { add("status=$it") }
-                    add("limit=${limit.coerceIn(1, 50)}")
-                }.joinToString("&")
-                val rows = getJsonRows("/api/content?$query", token, "content", "items", "data")
-                    .ifEmpty { getJsonRows("/api/integrations/v1/content?$query", token, "content", "items", "data") }
-                rows.mapNotNull(ContentItem::from)
-            }
-        }
+    suspend fun loadContent(
+        brandId: String?,
+        status: String? = null,
+        limit: Int = 25
+    ): Result<List<ContentItem>> = authorized { token ->
+        val query = buildList {
+            brandId?.takeIf(String::isNotBlank)?.let { add("brandId=$it") }
+            status?.takeIf(String::isNotBlank)?.let { add("status=$it") }
+            add("limit=${limit.coerceIn(1, 50)}")
+        }.joinToString("&")
+        val rows = getJsonRows("/api/content?$query", token, "content", "items", "data")
+            .ifEmpty { getJsonRows("/api/integrations/v1/content?$query", token, "content", "items", "data") }
+        rows.mapNotNull(ContentItem::from)
+    }
 
     suspend fun createDraft(
         brandId: String,
@@ -111,71 +112,70 @@ class ArstarcomRepository(
         hashtags: List<String> = emptyList(),
         objective: String = ""
     ): Result<ContentItem> = authorized { token ->
-        runCatching {
-            val payload = buildJsonObject {
-                put("brandId", brandId)
-                put("title", title.take(240))
-                put("caption", caption.take(10_000))
-                put("objective", objective)
-                put("hashtags", buildJsonArray { hashtags.take(30).forEach { add(kotlinx.serialization.json.JsonPrimitive(it.trimStart('#'))) } })
-            }.toString()
-            val response = gateway.execute(
-                HttpRequest(
-                    method = "POST",
-                    url = "$cleanBase/api/integrations/v1/drafts",
-                    headers = authHeaders(token) + ("Content-Type" to "application/json"),
-                    body = payload
-                )
+        val payload = buildJsonObject {
+            put("brandId", brandId)
+            put("title", title.take(240))
+            put("caption", caption.take(10_000))
+            put("objective", objective)
+            put(
+                "hashtags",
+                buildJsonArray {
+                    hashtags.take(30).forEach { tag ->
+                        add(kotlinx.serialization.json.JsonPrimitive(tag.trim().trimStart('#')))
+                    }
+                }
             )
-            if (!response.isSuccess) {
-                throw ApiFailure(
-                    response.statusCode,
-                    errorMessageFromBody(response.body, "Draft creation failed (HTTP ${response.statusCode})"),
-                    response.body
-                )
-            }
-            parseSingle(response.body, "content", "draft", "data")?.let(ContentItem::from)
-                ?: ContentItem(
-                    id = "draft-${now()}",
-                    brandId = brandId,
-                    title = title,
-                    caption = caption,
-                    status = "draft"
-                )
+        }.toString()
+        val response = gateway.execute(
+            HttpRequest(
+                method = "POST",
+                url = "$cleanBase/api/integrations/v1/drafts",
+                headers = authHeaders(token) + ("Content-Type" to "application/json"),
+                body = payload
+            )
+        )
+        if (!response.isSuccess) {
+            throw ApiFailure(
+                response.statusCode,
+                errorMessageFromBody(response.body, "Draft creation failed (HTTP ${response.statusCode})"),
+                response.body
+            )
         }
+        parseSingle(response.body, "content", "draft", "data")?.let(ContentItem::from)
+            ?: ContentItem(
+                id = "draft-${now()}",
+                brandId = brandId,
+                title = title,
+                caption = caption,
+                status = "draft"
+            )
     }
 
     // --------------------------------------------------------------- accounts
 
     suspend fun loadAccounts(brandId: String?): Result<List<SocialAccount>> = authorized { token ->
-        runCatching {
-            val suffix = brandId?.takeIf(String::isNotBlank)?.let { "?brandId=$it" } ?: ""
-            val rows = getJsonRows("/api/social/accounts$suffix", token, "accounts", "data", "socialAccounts")
-                .ifEmpty {
-                    getJsonRows("/api/integrations/v1/accounts$suffix", token, "accounts", "data")
-                }
-            rows.mapNotNull(SocialAccount::from)
-        }
+        val suffix = brandId?.takeIf(String::isNotBlank)?.let { "?brandId=$it" } ?: ""
+        val rows = getJsonRows("/api/social/accounts$suffix", token, "accounts", "data", "socialAccounts")
+            .ifEmpty { getJsonRows("/api/integrations/v1/accounts$suffix", token, "accounts", "data") }
+        rows.mapNotNull(SocialAccount::from)
     }
 
     suspend fun verifyAccount(accountId: String): Result<Boolean> = authorized { token ->
-        runCatching {
-            val response = gateway.execute(
-                HttpRequest(
-                    method = "POST",
-                    url = "$cleanBase/api/social/accounts/$accountId/verify",
-                    headers = authHeaders(token)
-                )
+        val response = gateway.execute(
+            HttpRequest(
+                method = "POST",
+                url = "$cleanBase/api/social/accounts/$accountId/verify",
+                headers = authHeaders(token)
             )
-            when {
-                response.isSuccess -> true
-                response.statusCode == 404 || response.statusCode == 405 -> false
-                else -> throw ApiFailure(
-                    response.statusCode,
-                    errorMessageFromBody(response.body, "Account verification failed (HTTP ${response.statusCode})"),
-                    response.body
-                )
-            }
+        )
+        when {
+            response.isSuccess -> true
+            response.statusCode == 404 || response.statusCode == 405 -> false
+            else -> throw ApiFailure(
+                response.statusCode,
+                errorMessageFromBody(response.body, "Account verification failed (HTTP ${response.statusCode})"),
+                response.body
+            )
         }
     }
 
@@ -183,114 +183,102 @@ class ArstarcomRepository(
 
     suspend fun loadCalendar(brandId: String?, daysAhead: Int = 30): Result<List<CalendarEntry>> =
         authorized { token ->
-            runCatching {
-                val start = now()
-                val end = start + daysAhead * 86_400_000L
-                val query = buildList {
-                    brandId?.takeIf(String::isNotBlank)?.let { add("brandId=$it") }
-                    add("start=${java.time.Instant.ofEpochMilli(start)}")
-                    add("end=${java.time.Instant.ofEpochMilli(end)}")
-                    add("limit=100")
-                }.joinToString("&")
-                val rows = getJsonRows("/api/integrations/v1/calendar?$query", token, "entries", "calendar", "data")
-                    .ifEmpty { getJsonRows("/api/content?$query", token, "content", "items", "data") }
-                rows.mapNotNull(CalendarEntry::from)
-            }
+            val start = now()
+            val end = start + daysAhead * 86_400_000L
+            val query = buildList {
+                brandId?.takeIf(String::isNotBlank)?.let { add("brandId=$it") }
+                add("start=${java.time.Instant.ofEpochMilli(start)}")
+                add("end=${java.time.Instant.ofEpochMilli(end)}")
+                add("limit=100")
+            }.joinToString("&")
+            val rows = getJsonRows("/api/integrations/v1/calendar?$query", token, "entries", "calendar", "data")
+                .ifEmpty { getJsonRows("/api/content?$query", token, "content", "items", "data") }
+            rows.mapNotNull(CalendarEntry::from)
         }
 
-    // -------------------------------------------------------------- publishing
+    // ------------------------------------------------------------- publishing
 
-    /** Real publish-now. Requires the publish scope granted by the platform. */
+    /** Real publish-now call. Requires the publish scope granted by the platform. */
     suspend fun publishNow(contentId: String, brandId: String?): Result<PublishOutcome> =
         authorized(requiredScope = "brandmind:publish") { token ->
-            runCatching {
-                val payload = buildJsonObject {
-                    put("contentId", contentId)
-                    brandId?.takeIf(String::isNotBlank)?.let { put("brandId", it) }
-                }.toString()
-                postPublishing("/api/publishing/publish-now", token, payload)
-            }
+            val payload = buildJsonObject {
+                put("contentId", contentId)
+                brandId?.takeIf(String::isNotBlank)?.let { put("brandId", it) }
+            }.toString()
+            postPublishing("/api/publishing/publish-now", token, payload)
         }
 
     suspend fun retryPublish(contentId: String): Result<PublishOutcome> =
         authorized(requiredScope = "brandmind:publish") { token ->
-            runCatching {
-                postPublishing(
-                    "/api/publishing/retry",
-                    token,
-                    buildJsonObject { put("contentId", contentId) }.toString()
-                )
-            }
+            postPublishing(
+                "/api/publishing/retry",
+                token,
+                buildJsonObject { put("contentId", contentId) }.toString()
+            )
         }
 
     suspend fun queueNext(brandId: String?): Result<PublishOutcome> =
         authorized(requiredScope = "brandmind:publish") { token ->
-            runCatching {
-                val body = buildJsonObject {
-                    brandId?.takeIf(String::isNotBlank)?.let { put("brandId", it) }
-                }.toString()
-                postPublishing("/api/publishing/queue-next", token, body)
-            }
+            val body = buildJsonObject {
+                brandId?.takeIf(String::isNotBlank)?.let { put("brandId", it) }
+            }.toString()
+            postPublishing("/api/publishing/queue-next", token, body)
         }
 
     suspend fun loadQueueSettings(brandId: String?): Result<QueueSettings> = authorized { token ->
-        runCatching {
-            val suffix = brandId?.takeIf(String::isNotBlank)?.let { "?brandId=$it" } ?: ""
-            val response = gateway.execute(
-                HttpRequest("GET", "$cleanBase/api/publishing/queue-settings$suffix", authHeaders(token))
-            )
-            if (!response.isSuccess) {
-                throw ApiFailure(
-                    response.statusCode,
-                    errorMessageFromBody(response.body, "Queue settings unavailable (HTTP ${response.statusCode})"),
-                    response.body
-                )
-            }
-            val obj = ApiJson.parseToJsonElement(response.body).jsonObject
-            QueueSettings(
-                enabled = runCatching { obj["enabled"]?.jsonPrimitive?.content?.toBooleanStrictOrNull() }.getOrNull() ?: false,
-                intervalMinutes = runCatching { obj["intervalMinutes"]?.jsonPrimitive?.content?.toIntOrNull() }.getOrNull() ?: 60,
-                nextRunAtEpochMs = parseEpochMillis(runCatching { obj["nextRunAt"]?.jsonPrimitive?.content }.getOrNull()),
-                raw = response.body
+        val suffix = brandId?.takeIf(String::isNotBlank)?.let { "?brandId=$it" } ?: ""
+        val response = gateway.execute(
+            HttpRequest("GET", "$cleanBase/api/publishing/queue-settings$suffix", authHeaders(token))
+        )
+        if (!response.isSuccess) {
+            throw ApiFailure(
+                response.statusCode,
+                errorMessageFromBody(response.body, "Queue settings unavailable (HTTP ${response.statusCode})"),
+                response.body
             )
         }
+        val obj = ApiJson.parseToJsonElement(response.body).jsonObject
+        QueueSettings(
+            enabled = obj.bool("enabled") ?: false,
+            intervalMinutes = obj.int("intervalMinutes", "interval_minutes") ?: 60,
+            nextRunAtEpochMs = parseEpochMillis(obj.str("nextRunAt", "next_run_at")),
+            raw = response.body
+        )
     }
 
-    suspend fun saveQueueSettings(enabled: Boolean, intervalMinutes: Int, brandId: String?): Result<QueueSettings> =
-        authorized { token ->
-            runCatching {
-                val payload = buildJsonObject {
-                    put("enabled", enabled)
-                    put("intervalMinutes", intervalMinutes)
-                    brandId?.takeIf(String::isNotBlank)?.let { put("brandId", it) }
-                }.toString()
-                val response = gateway.execute(
-                    HttpRequest(
-                        "POST",
-                        "$cleanBase/api/publishing/queue-settings",
-                        authHeaders(token) + ("Content-Type" to "application/json"),
-                        body = payload
-                    )
-                )
-                if (!response.isSuccess) {
-                    throw ApiFailure(
-                        response.statusCode,
-                        errorMessageFromBody(response.body, "Unable to save queue settings (HTTP ${response.statusCode})"),
-                        response.body
-                    )
-                }
-                QueueSettings(enabled = enabled, intervalMinutes = intervalMinutes, raw = response.body)
-            }
+    suspend fun saveQueueSettings(
+        enabled: Boolean,
+        intervalMinutes: Int,
+        brandId: String?
+    ): Result<QueueSettings> = authorized { token ->
+        val payload = buildJsonObject {
+            put("enabled", enabled)
+            put("intervalMinutes", intervalMinutes)
+            brandId?.takeIf(String::isNotBlank)?.let { put("brandId", it) }
+        }.toString()
+        val response = gateway.execute(
+            HttpRequest(
+                "POST",
+                "$cleanBase/api/publishing/queue-settings",
+                authHeaders(token) + ("Content-Type" to "application/json"),
+                body = payload
+            )
+        )
+        if (!response.isSuccess) {
+            throw ApiFailure(
+                response.statusCode,
+                errorMessageFromBody(response.body, "Unable to save queue settings (HTTP ${response.statusCode})"),
+                response.body
+            )
         }
+        QueueSettings(enabled = enabled, intervalMinutes = intervalMinutes, raw = response.body)
+    }
 
     // -------------------------------------------------------------- dashboard
 
-    /** Aggregated native dashboard; partial failures surface as empty sections, never as fake data. */
+    /** Aggregated dashboard; partial failures surface as empty sections, never as fake data. */
     suspend fun loadWorkspaceSnapshot(brandId: String?): Result<WorkspaceSnapshot> {
-        val profileResult = loadProfile()
-        val profile = profileResult.getOrElse { error ->
-            return Result.failure(error)
-        }
+        val profile = loadProfile().getOrElse { error -> return Result.failure(error) }
         val effectiveBrandId = brandId ?: profile.brands.firstOrNull()?.id
         val content = loadContent(effectiveBrandId).getOrDefault(emptyList())
         val accounts = loadAccounts(effectiveBrandId).getOrDefault(emptyList())
@@ -298,7 +286,8 @@ class ArstarcomRepository(
         return Result.success(
             WorkspaceSnapshot(
                 profile = profile,
-                selectedBrand = profile.brands.firstOrNull { it.id == effectiveBrandId } ?: profile.brands.firstOrNull(),
+                selectedBrand = profile.brands.firstOrNull { it.id == effectiveBrandId }
+                    ?: profile.brands.firstOrNull(),
                 content = content,
                 accounts = accounts,
                 calendar = calendar,
@@ -309,6 +298,10 @@ class ArstarcomRepository(
 
     // ------------------------------------------------------------------ utils
 
+    /**
+     * Single failure boundary: missing session, missing scope, transport errors and
+     * server errors all become `Result.failure`. The block itself stays linear.
+     */
     private suspend fun <T> authorized(
         requiredScope: String? = null,
         block: suspend (token: String) -> T
@@ -318,7 +311,7 @@ class ArstarcomRepository(
             return Result.failure(MissingScopeError(requiredScope))
         }
         val token = sessionManager.validAccessToken() ?: return Result.failure(UnsignedInError())
-        return Result.success(block(token))
+        return runCatching { block(token) }
     }
 
     private fun authHeaders(token: String) = mapOf(
@@ -339,7 +332,11 @@ class ArstarcomRepository(
         return ApiJson.parseToJsonElement(response.body).jsonObject
     }
 
-    private suspend fun getJsonRows(path: String, token: String, vararg envelopes: String): List<JsonObject> {
+    private suspend fun getJsonRows(
+        path: String,
+        token: String,
+        vararg envelopes: String
+    ): List<JsonObject> {
         val response = gateway.execute(HttpRequest("GET", "$cleanBase$path", authHeaders(token)))
         if (!response.isSuccess) {
             if (response.statusCode == 404 || response.statusCode == 405) return emptyList()
@@ -350,11 +347,10 @@ class ArstarcomRepository(
             )
         }
         if (response.body.isBlank()) return emptyList()
-        return runCatching { ApiJson.parseToJsonElement(response.body) }.mapCatching { element ->
-            element.asRows(*envelopes)
-        }.getOrElse { error ->
-            throw ModelParseException("Unsupported response shape from $path", error)
+        val element = runCatching { ApiJson.parseToJsonElement(response.body) }.getOrElse { error ->
+            throw ModelParseException("Invalid JSON from $path", error)
         }
+        return element.asRows(*envelopes)
     }
 
     private fun parseSingle(body: String, vararg envelopes: String): JsonObject? {
@@ -377,23 +373,18 @@ class ArstarcomRepository(
                 body = payload
             )
         )
-        val message = if (response.isSuccess) {
-            runCatching {
-                val obj = ApiJson.parseToJsonElement(response.body).jsonObject
-                obj.stringOrNull("message") ?: obj.stringOrNull("status") ?: "Accepted by the publishing engine"
-            }.getOrDefault("Accepted by the publishing engine")
-        } else {
-            errorMessageFromBody(response.body, "Publishing request failed (HTTP ${response.statusCode})")
-        }
-        val queued = runCatching {
-            val obj = ApiJson.parseToJsonElement(response.body).jsonObject
-            obj["queuedCount"]?.jsonPrimitive?.content?.toIntOrNull()
-                ?: obj["queued"]?.jsonPrimitive?.content?.toIntOrNull()
-        }.getOrNull()
-
         if (!response.isSuccess) {
-            throw ApiFailure(response.statusCode, message, response.body)
+            throw ApiFailure(
+                response.statusCode,
+                errorMessageFromBody(response.body, "Publishing request failed (HTTP ${response.statusCode})"),
+                response.body
+            )
         }
+        val obj = runCatching { ApiJson.parseToJsonElement(response.body).jsonObject }.getOrNull()
+        val message = obj?.stringOrNull("message")
+            ?: obj?.stringOrNull("status")
+            ?: "Accepted by the publishing engine"
+        val queued = obj?.int("queuedCount", "queued")
         return PublishOutcome(
             accepted = true,
             statusCode = response.statusCode,
@@ -407,10 +398,7 @@ class ArstarcomRepository(
 private fun JsonObject.toWorkspaceProfile(): WorkspaceProfile {
     val brandRows: List<JsonObject> = (this["brands"] ?: this["workspaces"] ?: this["data"])
         ?.let { element ->
-            runCatching {
-                (element as? kotlinx.serialization.json.JsonArray)
-                    ?.mapNotNull { row -> runCatching { row.jsonObject }.getOrNull() }
-            }.getOrNull()
+            (element as? JsonArray)?.mapNotNull { row -> runCatching { row.jsonObject }.getOrNull() }
         }
         .orEmpty()
     val user = this.obj("user", "profile", "account")

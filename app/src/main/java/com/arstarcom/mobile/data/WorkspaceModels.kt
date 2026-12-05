@@ -47,6 +47,11 @@ internal fun JsonObject.bool(vararg keys: String): Boolean? = keys.firstNotNullO
     runCatching { this[key]?.jsonPrimitive?.booleanOrNull }.getOrNull()
 }
 
+internal fun JsonObject.int(vararg keys: String): Int? = keys.firstNotNullOfOrNull { key ->
+    val raw = runCatching { this[key]?.jsonPrimitive?.contentOrNull }.getOrNull() ?: return@firstNotNullOfOrNull null
+    raw.toIntOrNull() ?: raw.toDoubleOrNull()?.toInt()
+}
+
 internal fun JsonObject.obj(vararg keys: String): JsonObject? = keys.firstNotNullOfOrNull { key ->
     runCatching { this[key]?.jsonObject }.getOrNull()
 }
