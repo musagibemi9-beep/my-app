@@ -111,7 +111,7 @@ class AuthenticatedEndToEndTest {
      * Completes the real consent screen with the signed-in Supabase cookies.
      * Returns authorized scopes, or null when the account is gated (e.g. MFA).
      */
-    private fun authorizeOAuth(env: SupabaseEnv, supabaseToken: String): Pair<RegisteredClient, Set<String>>? {
+    private suspend fun authorizeOAuth(env: SupabaseEnv, supabaseToken: String): Pair<RegisteredClient, Set<String>>? {
         val oauth = ArstarcomOAuthClient(gateway)
         val endpoints = oauth.discover(baseUrl).getOrThrow()
         val redirect = OAuth2PkceFlow.loopbackRedirectUri(43821)
