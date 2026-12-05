@@ -38,7 +38,7 @@ class RepositoryContractTest {
         obtainedAtEpochMs = System.currentTimeMillis()
     )
 
-    private class Harness(
+    private data class Harness(
         val repository: ArstarcomRepository,
         val requests: MutableList<HttpRequest>
     )
