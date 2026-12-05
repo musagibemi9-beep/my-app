@@ -15,7 +15,12 @@ import java.net.URL
  * Tests inject an [HttpGateway] so every parsing/auth path is exercised on the JVM
  * without network access, while production uses [HttpURLConnection].
  */
-data class HttpResponse(val statusCode: Int, val body: String) {
+/** Response status, body and (lower-cased) headers — cookies and redirects matter. */
+data class HttpResponse(
+    val statusCode: Int,
+    val body: String,
+    val headers: Map<String, String> = emptyMap()
+) {
     val isSuccess: Boolean get() = statusCode in 200..299
 }
 
@@ -65,7 +70,14 @@ object UrlConnectionHttpGateway : HttpGateway {
             }
             val code = connection.responseCode
             val stream = if (code in 200..299) connection.inputStream else connection.errorStream
-            HttpResponse(code, stream?.bufferedReader()?.use { it.readText() }.orEmpty())
+            val headers = buildMap {
+                connection.headerFields.forEach { (name, values) ->
+                    if (name != null && !values.isNullOrEmpty()) {
+                        put(name.lowercase(), values.joinToString("\n"))
+                    }
+                }
+            }
+            HttpResponse(code, stream?.bufferedReader()?.use { it.readText() }.orEmpty(), headers)
         } finally {
             connection.disconnect()
         }
@@ -74,6 +86,9 @@ object UrlConnectionHttpGateway : HttpGateway {
     private fun encode(value: String): String =
         java.net.URLEncoder.encode(value, Charsets.UTF_8.name())
 }
+
+/** Case-insensitive header lookup; [HttpResponse.headers] keys are already lower-case. */
+internal fun HttpResponse.header(name: String): String? = headers[name.lowercase()]
 
 class ApiFailure(
     val statusCode: Int,

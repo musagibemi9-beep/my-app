@@ -75,6 +75,9 @@ jobs:
                       text = " ".join((bad.get("message") or "").replace("%", "%25").splitlines()[:1])[:350]
                       print(f"::error title=E2E {case.get('name')}::{text}")
           PY
+          if [ $status -ne 0 ]; then
+            echo "::error title=Authenticated E2E::exit $status - the demo-account flow failed, see the uploaded report"
+          fi
           exit $status
 
       - name: Upload E2E evidence
