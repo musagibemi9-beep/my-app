@@ -178,4 +178,12 @@ class SessionManagerTest {
         assertEquals(key, second.publicationKeyFor("access-1", "same payload"))
         assertFalse(key == second.publicationKeyFor("access-1", "different payload"))
     }
+
+    @Test
+    fun `unavailable keystore cannot return plaintext credentials`() {
+        val cipher = KeystoreSecretCipher.createOrFallback()
+        assertTrue(runCatching { cipher.decrypt("plaintext-credential") }.isFailure)
+        val result = runCatching { cipher.encrypt("plaintext-credential") }
+        assertTrue(result.isFailure || result.getOrThrow().startsWith("v1:"))
+    }
 }

@@ -84,6 +84,12 @@ data class NativeUiState(
     val hasWorkspace: Boolean get() = !brands.isEmpty()
     val isEmptyWorkspace: Boolean
         get() = isSignedIn && !isRefreshing && hasWorkspace && snapshot?.sectionErrors.orEmpty().isEmpty() && content.isEmpty() && accounts.isEmpty()
+
+    internal fun resetForBrand(brandId: String?): NativeUiState =
+        copy(selectedBrandId = brandId, selectedDestinationIds = emptySet(),
+            draftTitle = "", draftCaption = "", draftHashtags = "", draftMediaUrls = "", savedDraftId = null,
+            content = emptyList(), contentFilter = null, snapshot = null, queueConfig = null,
+            queueError = null, lastPublish = null)
 }
 
 class ArstarcomNativeViewModel(
@@ -142,6 +148,7 @@ class ArstarcomNativeViewModel(
             val server = loopbackServer ?: com.arstarcom.mobile.auth.LoopbackRedirectServer().also {
                 loopbackServer = it
                 runCatching { it.start() }.onFailure { error ->
+                    loopbackServer = null
                     showNotice("Cannot open the secure sign-in listener: ${error.message}", isError = true, retry = true)
                     _state.update { s -> s.copy(isAuthorizing = false) }
                     return@launch
@@ -287,9 +294,11 @@ class ArstarcomNativeViewModel(
             snapshotResult.fold(
                 onSuccess = { snapshot ->
                     val brandId = snapshot.selectedBrand?.id
-                    if (brandId != null) store.saveSelectedBrandId(brandId)
+                    store.saveSelectedBrandId(brandId)
                     val session = store.session()
-                    _state.update { current ->
+                    _state.update { original ->
+                        val current = if (original.selectedBrandId != null && original.selectedBrandId != brandId)
+                            original.resetForBrand(brandId) else original
                         val stillValid = current.selectedDestinationIds.filterTo(mutableSetOf()) { id ->
                             snapshot.accounts.any { it.id == id && it.isConnected }
                         }
@@ -339,10 +348,7 @@ class ArstarcomNativeViewModel(
         }
         store.saveSelectedBrandId(brandId)
         _state.update {
-            it.copy(selectedBrandId = brandId, selectedDestinationIds = emptySet(), tab = NativeTab.DASHBOARD,
-                draftTitle = "", draftCaption = "", draftHashtags = "", draftMediaUrls = "", savedDraftId = null,
-                content = emptyList(), contentFilter = null, snapshot = null, queueConfig = null,
-                queueError = null, lastPublish = null, isRefreshing = true)
+            it.resetForBrand(brandId).copy(tab = NativeTab.DASHBOARD, isRefreshing = true)
         }
         refreshAll()
     }

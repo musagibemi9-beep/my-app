@@ -8,55 +8,53 @@ import com.arstarcom.mobile.auth.RegisteredClient
 import com.arstarcom.mobile.net.ApiJson
 
 /**
- * Android implementation of [SessionStore].
- *
- * OAuth access/refresh tokens are the only long-lived secret on the device, so
- * they live in a private preferences file. Values are AES-GCM encrypted with a
- * key held in the Android Keystore on every device that has one (API 23+), and
- * fall back to the app-private sandbox for emulators/Robolectric where the
- * Keystore provider is unavailable. No token ever leaves the app sandbox and the
- * file is excluded from backup transfers of secrets by key prefix.
+ * Android implementation of [SessionStore]. OAuth credentials are encrypted
+ * with Android Keystore AES-GCM before persistence. If Keystore cannot be used,
+ * credentials remain in process memory only and sign-in is needed after restart.
+ * Legacy plaintext records are rejected and removed.
  */
 class EncryptedSessionStore private constructor(
     private val prefs: SharedPreferences,
     private val cipher: SecretCipher
 ) : SessionStore {
 
-    override fun registeredClient(): RegisteredClient? = prefs.getString(KEY_CLIENT, null)?.let { raw ->
-        runCatching { ApiJson.decodeFromString(RegisteredClient.serializer(), decrypt(raw)) }.getOrNull()
+    private var memoryClient: RegisteredClient? = null
+    private var memoryEndpoints: OAuthEndpoints? = null
+    private var memorySession: OAuthSession? = null
+
+    @Synchronized override fun registeredClient(): RegisteredClient? =
+        memoryClient ?: readEncrypted(KEY_CLIENT)?.let { raw ->
+            runCatching { ApiJson.decodeFromString(RegisteredClient.serializer(), raw) }.getOrNull()
+        }
+
+    @Synchronized override fun saveRegisteredClient(client: RegisteredClient) {
+        memoryClient = client
+        persistEncrypted(KEY_CLIENT, ApiJson.encodeToString(RegisteredClient.serializer(), client))
     }
 
-    override fun saveRegisteredClient(client: RegisteredClient) {
-        prefs.edit()
-            .putString(KEY_CLIENT, encrypt(ApiJson.encodeToString(RegisteredClient.serializer(), client)))
-            .apply()
+    @Synchronized override fun cachedEndpoints(): OAuthEndpoints? =
+        memoryEndpoints ?: OAuthEndpoints.deserialize(readEncrypted(KEY_ENDPOINTS))
+
+    @Synchronized override fun saveEndpoints(endpoints: OAuthEndpoints) {
+        memoryEndpoints = endpoints
+        persistEncrypted(KEY_ENDPOINTS, OAuthEndpoints.serialize(endpoints))
     }
 
-    override fun cachedEndpoints(): OAuthEndpoints? =
-        OAuthEndpoints.deserialize(decryptOrNull(prefs.getString(KEY_ENDPOINTS, null)))
+    @Synchronized override fun session(): OAuthSession? =
+        memorySession ?: readEncrypted(KEY_SESSION)?.let { raw ->
+            runCatching { ApiJson.decodeFromString(SessionWire.serializer(), raw).toSession() }.getOrNull()
+        }
 
-    override fun saveEndpoints(endpoints: OAuthEndpoints) {
-        prefs.edit().putString(KEY_ENDPOINTS, encrypt(OAuthEndpoints.serialize(endpoints))).apply()
+    @Synchronized override fun saveSession(session: OAuthSession) {
+        memorySession = session
+        persistEncrypted(KEY_SESSION, ApiJson.encodeToString(SessionWire.serializer(), SessionWire.from(session)))
     }
 
-    override fun session(): OAuthSession? = prefs.getString(KEY_SESSION, null)?.let { raw ->
-        runCatching { ApiJson.decodeFromString(SessionWire.serializer(), decrypt(raw)).toSession() }.getOrNull()
-    }
-
-    override fun saveSession(session: OAuthSession) {
-        val wire = SessionWire.from(session)
-        prefs.edit()
-            .putString(KEY_SESSION, encrypt(ApiJson.encodeToString(SessionWire.serializer(), wire)))
-            .apply()
-    }
-
-    override fun clearSession() {
-        // Remove every credential-bearing entry, not just the token blob.
-        prefs.edit()
-            .remove(KEY_SESSION)
-            .remove(KEY_CLIENT)
-            .remove(KEY_BRAND)
-            .apply()
+    @Synchronized override fun clearSession() {
+        memorySession = null
+        memoryClient = null
+        memoryEndpoints = null
+        prefs.edit().remove(KEY_SESSION).remove(KEY_CLIENT).remove(KEY_ENDPOINTS).remove(KEY_BRAND).apply()
     }
 
     override fun lastSelectedBrandId(): String? = prefs.getString(KEY_BRAND, null)
@@ -76,9 +74,21 @@ class EncryptedSessionStore private constructor(
         }
     }
 
-    private fun encrypt(value: String): String = cipher.encrypt(value)
-    private fun decrypt(value: String): String = cipher.decrypt(value)
-    private fun decryptOrNull(value: String?): String? = value?.let { runCatching { decrypt(it) }.getOrNull() }
+    private fun persistEncrypted(key: String, plain: String) {
+        val encrypted = runCatching { cipher.encrypt(plain) }.getOrNull()
+        if (encrypted == null || !encrypted.startsWith("v1:")) {
+            prefs.edit().remove(key).apply()
+        } else {
+            prefs.edit().putString(key, encrypted).apply()
+        }
+    }
+
+    private fun readEncrypted(key: String): String? {
+        val value = prefs.getString(key, null) ?: return null
+        val decoded = if (value.startsWith("v1:")) runCatching { cipher.decrypt(value) }.getOrNull() else null
+        if (decoded == null) prefs.edit().remove(key).apply()
+        return decoded
+    }
 
     @kotlinx.serialization.Serializable
     private data class SessionWire(
@@ -120,13 +130,7 @@ class EncryptedSessionStore private constructor(
     }
 }
 
-/**
- * AES-GCM via the Android Keystore when available. Ciphertext is stored as
- * `v1:<base64(iv)>:<base64(payload)>`. If the Keystore cannot be used the
- * instance degrades to plaintext *inside the app-private data dir* and reports
- * [isHardwareBacked] = false so diagnostics can surface it — it never silently
- * exports tokens.
- */
+/** Keystore-backed AES-GCM. Unavailable keys fail closed, never returning plaintext. */
 interface SecretCipher {
     val isHardwareBacked: Boolean
     fun encrypt(plainText: String): String
@@ -142,7 +146,6 @@ class KeystoreSecretCipher private constructor(
     override val isHardwareBacked: Boolean
 ) : SecretCipher {
 
-    private val cipher = javax.crypto.Cipher.getInstance("AES/GCM/NoPadding")
     private val keyStore: java.security.KeyStore? = if (keyAlias != null) {
         runCatching { java.security.KeyStore.getInstance("AndroidKeyStore").apply { load(null) } }.getOrNull()
     } else {
@@ -150,26 +153,23 @@ class KeystoreSecretCipher private constructor(
     }
 
     override fun encrypt(plainText: String): String {
-        val alias = keyAlias ?: return plainText
-        return runCatching {
-            val key = (keyStore?.getKey(alias, null) as? javax.crypto.SecretKey) ?: return plainText
-            cipher.init(javax.crypto.Cipher.ENCRYPT_MODE, key)
-            val payload = cipher.doFinal(plainText.toByteArray(Charsets.UTF_8))
-            val iv = cipher.iv
-            "v1:${PkceCodec.b64(iv)}:${PkceCodec.b64(payload)}"
-        }.getOrDefault(plainText)
+        val alias = checkNotNull(keyAlias) { "Android Keystore unavailable" }
+        val key = checkNotNull(keyStore?.getKey(alias, null) as? javax.crypto.SecretKey) { "Keystore key unavailable" }
+        val cipher = javax.crypto.Cipher.getInstance("AES/GCM/NoPadding")
+        cipher.init(javax.crypto.Cipher.ENCRYPT_MODE, key)
+        val payload = cipher.doFinal(plainText.toByteArray(Charsets.UTF_8))
+        return "v1:${PkceCodec.b64(cipher.iv)}:${PkceCodec.b64(payload)}"
     }
 
     override fun decrypt(cipherText: String): String {
-        if (!cipherText.startsWith("v1:") || keyAlias == null) return cipherText
+        val alias = checkNotNull(keyAlias) { "Android Keystore unavailable" }
+        require(cipherText.startsWith("v1:")) { "Unencrypted session record" }
         val parts = cipherText.split(':')
-        if (parts.size != 3) return cipherText
-        val key = keyStore?.getKey(keyAlias, null) as? javax.crypto.SecretKey ?: return cipherText
-        cipher.init(
-            javax.crypto.Cipher.DECRYPT_MODE,
-            key,
-            javax.crypto.spec.GCMParameterSpec(128, PkceCodec.unb64(parts[1]))
-        )
+        require(parts.size == 3) { "Malformed encrypted session record" }
+        val key = checkNotNull(keyStore?.getKey(alias, null) as? javax.crypto.SecretKey)
+        val cipher = javax.crypto.Cipher.getInstance("AES/GCM/NoPadding")
+        cipher.init(javax.crypto.Cipher.DECRYPT_MODE, key,
+            javax.crypto.spec.GCMParameterSpec(128, PkceCodec.unb64(parts[1])))
         return String(cipher.doFinal(PkceCodec.unb64(parts[2])), Charsets.UTF_8)
     }
 

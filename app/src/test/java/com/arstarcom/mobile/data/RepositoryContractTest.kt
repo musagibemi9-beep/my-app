@@ -598,4 +598,24 @@ class RepositoryContractTest {
         assertTrue(result.exceptionOrNull() is ArstarcomRepository.SessionRequiredError)
         assertTrue(requests.isEmpty())
     }
+
+    @Test
+    fun `partial workspace failures are distinguishable from genuinely empty sections`() = runTest {
+        val (repo, _) = harness { request ->
+            when {
+                request.url.contains("/profile") ->
+                    HttpResponse(200, """{"workspaces":[{"id":"workspace","name":"Workspace","role":"owner","brands":[{"id":"$brandId","name":"Brand","status":"active"}]}]}""")
+                request.url.contains("/content?") ->
+                    HttpResponse(503, """{"error":"Content unavailable"}""")
+                request.url.contains("/accounts") -> HttpResponse(200, """{"accounts":[]}""")
+                request.url.contains("/calendar?") -> HttpResponse(200, """{"items":[]}""")
+                else -> throw AssertionError("Unexpected request")
+            }
+        }
+        val result = repo.loadWorkspaceSnapshot(brandId).getOrThrow()
+        assertEquals("Content unavailable", result.sectionErrors["content"])
+        assertFalse(result.sectionErrors.containsKey("accounts"))
+        assertFalse(result.sectionErrors.containsKey("calendar"))
+        assertTrue(result.accounts.isEmpty())
+    }
 }
