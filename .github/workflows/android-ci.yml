@@ -149,7 +149,31 @@ jobs:
           fi
           exit $status
 
+      - name: Pre-warm Robolectric Android-all jar
+        run: |
+          # Robolectric downloads a ~120 MB android-all jar on first run; Maven
+          # Central frequently answers 429 under CI load, so warm it with retries
+          # and point Robolectric at the canonical host.
+          VERSION="15-robolectric-12650502-i7"
+          DEST="$HOME/.m2/repository/org/robolectric/android-all-instrumented/$VERSION"
+          mkdir -p "$DEST"
+          if [ ! -s "$DEST/android-all-instrumented-$VERSION.jar" ]; then
+            for attempt in 1 2 3 4 5; do
+              echo "download attempt $attempt"
+              if curl -fsSL --retry 3 --retry-delay 5 --retry-all-errors \
+                "https://repo.maven.apache.org/maven2/org/robolectric/android-all-instrumented/$VERSION/android-all-instrumented-$VERSION.jar" \
+                -o "$DEST/android-all-instrumented-$VERSION.jar.part"; then
+                mv "$DEST/android-all-instrumented-$VERSION.jar.part" "$DEST/android-all-instrumented-$VERSION.jar"
+                break
+              fi
+              sleep $((attempt * 10))
+            done
+          fi
+          ls -lh "$DEST" || true
+
       - name: Unit tests (JVM + Robolectric)
+        env:
+          ROBOLECTRIC_MAVEN_REPOSITORY_URL: https://repo.maven.apache.org/maven2
         run: |
           set +e
           ./gradlew --no-daemon :app:testDebugUnitTest --stacktrace > /tmp/test.log 2>&1
