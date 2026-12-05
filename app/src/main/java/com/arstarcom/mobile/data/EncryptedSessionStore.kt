@@ -55,6 +55,7 @@ class EncryptedSessionStore private constructor(
         prefs.edit()
             .remove(KEY_SESSION)
             .remove(KEY_CLIENT)
+            .remove(KEY_BRAND)
             .apply()
     }
 
@@ -63,6 +64,16 @@ class EncryptedSessionStore private constructor(
         prefs.edit().apply {
             if (brandId.isNullOrBlank()) remove(KEY_BRAND) else putString(KEY_BRAND, brandId)
         }.apply()
+    }
+
+    override fun getPublicationKey(fingerprint: String): String? =
+        prefs.getString("publication_key_$fingerprint", null)
+
+    override fun savePublicationKey(fingerprint: String, key: String) {
+        // A synchronous durable write must precede a potentially irreversible request.
+        check(prefs.edit().putString("publication_key_$fingerprint", key).commit()) {
+            "Unable to persist the publication retry key"
+        }
     }
 
     private fun encrypt(value: String): String = cipher.encrypt(value)

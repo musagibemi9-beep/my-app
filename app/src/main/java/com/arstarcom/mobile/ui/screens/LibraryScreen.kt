@@ -76,6 +76,11 @@ fun LibraryScreen(
         }
 
         if (visible.isEmpty()) {
+            val error = state.snapshot?.sectionErrors?.get("content")
+            if (error != null) {
+                ErrorInline(error)
+                return
+            }
             EmptyState(
                 if (state.contentFilter == null) {
                     "No content in this brand yet."
@@ -150,7 +155,7 @@ private fun ContentRow(item: ContentItem, onEdit: (ContentItem) -> Unit) {
             ) {
                 Icon(Icons.Filled.Edit, contentDescription = "Reuse in composer", modifier = Modifier.size(16.dp))
                 Spacer(Modifier.size(4.dp))
-                Text("Reuse")
+                Text("Reuse text")
             }
         }
     }

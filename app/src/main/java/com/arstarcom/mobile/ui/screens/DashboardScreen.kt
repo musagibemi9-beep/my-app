@@ -115,7 +115,7 @@ fun DashboardScreen(
 
         item {
             val snapshot = state.snapshot
-            if (snapshot != null) {
+            if (snapshot != null && "content" !in snapshot.sectionErrors) {
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
                     MetricTile("Scheduled", snapshot.scheduledCount, Icons.Filled.Schedule, StatusAmber, Modifier.weight(1f))
                     MetricTile("Published", snapshot.publishedCount, Icons.Filled.CheckCircle, StatusEmerald, Modifier.weight(1f))
@@ -125,7 +125,7 @@ fun DashboardScreen(
 
         item {
             val snapshot = state.snapshot
-            if (snapshot != null) {
+            if (snapshot != null && "content" !in snapshot.sectionErrors) {
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
                     MetricTile("Drafts", snapshot.draftCount, Icons.Filled.FolderCopy, MaterialTheme.colorScheme.primary, Modifier.weight(1f))
                     MetricTile("Failed", snapshot.failedCount, Icons.Filled.ErrorOutline, StatusRose, Modifier.weight(1f))
@@ -136,7 +136,10 @@ fun DashboardScreen(
         item {
             SectionCard(title = "Connected channels") {
                 val accounts = state.snapshot?.accounts.orEmpty()
-                if (accounts.isEmpty()) {
+                val error = state.snapshot?.sectionErrors?.get("accounts")
+                if (error != null) {
+                    ErrorInline(error, onRetry = onRefresh)
+                } else if (accounts.isEmpty()) {
                     Text(
                         "No social channels connected for this brand yet. Connect them in the web console → Social Channels.",
                         style = MaterialTheme.typography.bodySmall,
@@ -153,7 +156,10 @@ fun DashboardScreen(
         item {
             SectionCard(title = "Next up in the calendar") {
                 val entries = state.snapshot?.calendar.orEmpty().filter { it.scheduledAtEpochMs != null }
-                if (entries.isEmpty()) {
+                val error = state.snapshot?.sectionErrors?.get("calendar")
+                if (error != null) {
+                    ErrorInline(error, onRetry = onRefresh)
+                } else if (entries.isEmpty()) {
                     Text(
                         "Nothing scheduled in the next 30 days.",
                         style = MaterialTheme.typography.bodySmall,
@@ -216,6 +222,9 @@ fun DashboardScreen(
             }
         }
 
+        state.snapshot?.sectionErrors?.get("content")?.let { error ->
+            item { ErrorInline("Content unavailable: $error", onRetry = onRefresh) }
+        }
         state.notices.lastOrNull { it.isError }?.let { notice ->
             item { ErrorInline(notice.message, onRetry = onRefresh) }
         }

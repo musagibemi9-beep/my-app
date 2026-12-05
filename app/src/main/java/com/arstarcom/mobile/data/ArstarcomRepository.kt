@@ -5,6 +5,9 @@ import com.arstarcom.mobile.net.ApiJson
 import com.arstarcom.mobile.net.HttpGateway
 import com.arstarcom.mobile.net.HttpRequest
 import com.arstarcom.mobile.net.errorMessageFromBody
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.buildJsonObject
@@ -82,12 +85,14 @@ class ArstarcomRepository(
         items.objects().mapNotNull(ContentItem::fromIntegrationJson)
     }
 
-    suspend fun loadContentItem(contentId: String): Result<ContentItem> = authorized { token ->
-        val body = getJson("/api/integrations/v1/content?contentId=$contentId&limit=1", token)
-        body.optArray("items")?.objects()?.firstOrNull()
-            ?.let(ContentItem::fromIntegrationJson)
-            ?: throw ApiFailure(404, "Content not found in the authorized brands")
-    }
+    /** The current integration API exposes a bounded list, not an ID filter.
+     * Never return an unrelated item. Older items require the full web console.
+     */
+    suspend fun loadContentItem(contentId: String, brandId: String? = null): Result<ContentItem> =
+        loadContent(brandId, limit = 50).mapCatching { items ->
+            items.firstOrNull { it.id == contentId }
+                ?: throw ApiFailure(404, "Content not found in the latest 50 authorized posts. Open the web console for older content.")
+        }
 
     // ----------------------------------------------------------------- accounts
 
@@ -193,7 +198,7 @@ class ArstarcomRepository(
             put("title", title.trim())
             put("caption", caption.trim())
             put("socialAccountIds", buildJsonArray {
-                socialAccountIds.forEach { add(kotlinx.serialization.json.JsonPrimitive(it)) }
+                socialAccountIds.sorted().forEach { add(kotlinx.serialization.json.JsonPrimitive(it)) }
             })
             if (mediaUrls.isNotEmpty()) {
                 put("mediaUrls", buildJsonArray {
@@ -206,16 +211,22 @@ class ArstarcomRepository(
                 })
             }
             contentId?.takeIf(String::isNotBlank)?.let { put("contentId", it) }
-            if (contentId.isNullOrBlank()) put("idempotencyKey", java.util.UUID.randomUUID().toString())
             objective?.takeIf { it.isNotBlank() }?.let { put("objective", it.take(300)) }
         }.toString()
 
+        val stablePayload = if (contentId.isNullOrBlank()) {
+            val fields = ApiJson.parseToJsonElement(payload).jsonObject
+            buildJsonObject {
+                fields.forEach { (name, value) -> put(name, value) }
+                put("idempotencyKey", sessionManager.publicationKeyFor(token, payload))
+            }.toString()
+        } else payload
         val response = gateway.execute(
             HttpRequest(
                 method = "POST",
                 url = "$cleanBase/api/publishing/publish-now",
                 headers = bearerHeaders(token) + ("Content-Type" to "application/json"),
-                body = payload
+                body = stablePayload
             )
         )
         // 200 = something published, 202 = uncertain, 502 = all destinations failed.
@@ -334,7 +345,7 @@ class ArstarcomRepository(
 
     suspend fun loadWorkspaceSnapshot(brandId: String?): Result<WorkspaceSnapshot> {
         val profile = loadProfile().getOrElse { return Result.failure(it) }
-        val effectiveBrandId = brandId?.takeIf { id -> profile.brands.any { it.id == id } }
+        val effectiveBrandId = brandId?.takeIf { id -> profile.selectableBrands.any { it.id == id } }
             ?: profile.selectableBrands.firstOrNull()?.id
 
         // Each section reports its own failure; an empty section is shown only when
@@ -343,6 +354,9 @@ class ArstarcomRepository(
         var accountError: Throwable? = null
         var calendarError: Throwable? = null
 
+        if (effectiveBrandId == null) return Result.success(
+            WorkspaceSnapshot(profile, null, emptyList(), emptyList(), emptyList(), now())
+        )
         val content = loadContent(effectiveBrandId).onFailure { contentError = it }.getOrDefault(emptyList())
         val accounts = loadAccounts(effectiveBrandId).onFailure { accountError = it }.getOrDefault(emptyList())
         val calendar = loadCalendar(effectiveBrandId).onFailure { calendarError = it }.getOrDefault(emptyList())
@@ -354,10 +368,15 @@ class ArstarcomRepository(
             content = content,
             accounts = accounts,
             calendar = calendar,
-            fetchedAtEpochMs = now()
+            fetchedAtEpochMs = now(),
+            sectionErrors = buildMap {
+                contentError?.let { put("content", it.message ?: "Content request failed") }
+                accountError?.let { put("accounts", it.message ?: "Account request failed") }
+                calendarError?.let { put("calendar", it.message ?: "Calendar request failed") }
+            }
         )
         val firstError = contentError ?: accountError ?: calendarError
-        return if (firstError != null && content.isEmpty() && accounts.isEmpty() && calendar.isEmpty()) {
+        return if (firstError != null && contentError != null && accountError != null && calendarError != null) {
             Result.failure(firstError)
         } else {
             Result.success(snapshot)
@@ -369,29 +388,43 @@ class ArstarcomRepository(
     private suspend fun <T> authorized(
         requiredScope: String? = null,
         block: suspend (token: String) -> T
-    ): Result<T> {
-        val session = sessionManager.currentSession() ?: return Result.failure(UnsignedInError())
+    ): Result<T> = withContext(Dispatchers.IO) {
+        val token = sessionManager.validAccessToken() ?: return@withContext Result.failure(UnsignedInError())
+        val session = sessionManager.currentSession() ?: return@withContext Result.failure(UnsignedInError())
         if (requiredScope != null && session.scopes.none { it.equals(requiredScope, true) }) {
-            // brandmind:write is accepted by the backend wherever drafts/publish scopes are.
             val writeOverride = requiredScope != "brandmind:read" &&
                 session.scopes.any { it.equals("brandmind:write", true) }
-            if (!writeOverride) return Result.failure(MissingScopeError(requiredScope))
+            if (!writeOverride) return@withContext Result.failure(MissingScopeError(requiredScope))
         }
-        val token = sessionManager.validAccessToken() ?: return Result.failure(UnsignedInError())
-        return runCatching { block(token) }
+        try { Result.success(block(token)) }
+        catch (error: CancellationException) { throw error }
+        catch (error: Exception) { Result.failure(error) }
     }
 
-    private fun <T> withSessionCookie(action: String, block: (cookie: String) -> T): Result<T> {
-        val cookie = cookieProvider()?.takeIf(String::isNotBlank)
-            ?: return Result.failure(
-                SessionRequiredError(
-                    action = action,
-                    message = "This action runs through your signed-in ARSTARCOM web session (two-factor and " +
-                        "queue safeguards are enforced there). Open the console, sign in, then retry."
-                )
-            )
-        return runCatching { block(cookie) }
-    }
+    private suspend fun <T> withSessionCookie(action: String, block: (cookie: String) -> T): Result<T> =
+        withContext(Dispatchers.IO) {
+            val cookie = cookieProvider()?.takeIf(String::isNotBlank)
+                ?: return@withContext Result.failure(SessionRequiredError(action,
+                    "Open the ARSTARCOM console, sign in with the same account, then retry."))
+            val token = sessionManager.validAccessToken()
+                ?: return@withContext Result.failure(UnsignedInError())
+            val subject = oauthTokenSubject(token)
+                ?: return@withContext Result.failure(SessionRequiredError(action,
+                    "Cannot identify the native account. Re-authorize before using browser-session actions."))
+            try {
+                // Compare against a server-authenticated cookie identity. The token
+                // subject is only a local consistency check; all writes remain
+                // authorized by the server's real cookie/MFA/role safeguards.
+                val identity = gateway.execute(HttpRequest("GET", "$cleanBase/api/preferences", sessionHeaders(cookie)))
+                if (!identity.isSuccess) throw SessionRequiredError(action,
+                    "Your console session could not be verified. Sign in to the same account in the console.")
+                val user = ApiJson.parseToJsonElement(identity.body).jsonObject["preferences"]?.jsonObject?.optString("userId")
+                if (user != subject) throw SessionRequiredError(action,
+                    "The console and native accounts differ. Sign out of the console and sign in with the same account.")
+                Result.success(block(cookie))
+            } catch (error: CancellationException) { throw error }
+            catch (error: Exception) { Result.failure(error) }
+        }
 
     private fun bearerHeaders(token: String) = mapOf(
         "Authorization" to "Bearer $token",

@@ -30,7 +30,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.arstarcom.mobile.auth.OAuthRedirect
 import com.arstarcom.mobile.ui.ArstarcomNativeApp
 import com.arstarcom.mobile.ui.ArstarcomNativeViewModel
 import com.example.config.ArstarcomConfig
@@ -63,7 +62,14 @@ class MainActivity : ComponentActivity() {
             sessionManager = graph.sessionManager,
             store = graph.store,
             repository = graph.repository,
-            baseUrl = graph.baseUrl
+            baseUrl = graph.baseUrl,
+            clearWebSession = {
+                android.webkit.CookieManager.getInstance().removeAllCookies {
+                    android.webkit.CookieManager.getInstance().flush()
+                }
+                android.webkit.WebStorage.getInstance().deleteAllData()
+                shellViewModel.navigateTo(com.example.config.ArstarcomDestination.LOGIN)
+            }
         )
     }
 
@@ -108,20 +114,14 @@ class MainActivity : ComponentActivity() {
 
     private fun consumeIntent(intent: Intent?) {
         if (intent == null) return
-        intent.dataString?.takeIf(OAuthRedirect::isConsentRedirect)?.let { redirect ->
-            nativeViewModel.onAuthorizationRedirect(redirect)
-            return
-        }
         if (intent.action == Intent.ACTION_SEND && intent.type == "text/plain") {
             intent.getStringExtra(Intent.EXTRA_TEXT)?.let(::launchCreateStudio)
         }
     }
 
-    /** Share-sheet text opens the authenticated Create Studio on production. */
+    /** Keep shared text in the native composer; never put it in a URL or auto-publish. */
     private fun launchCreateStudio(sharedText: String) {
-        if (sharedText.isBlank()) return
-        val encoded = java.net.URLEncoder.encode(sharedText.trim().take(2000), Charsets.UTF_8.name())
-        openInCustomTab(this, "${ArstarcomConfig.baseUrl.trimEnd('/')}/dashboard/create?shared=$encoded")
+        if (sharedText.isNotBlank()) nativeViewModel.acceptSharedText(sharedText.trim())
     }
 
     override fun onDestroy() {

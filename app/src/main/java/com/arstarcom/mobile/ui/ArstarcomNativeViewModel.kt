@@ -24,6 +24,7 @@ import com.arstarcom.mobile.data.WorkspaceProfile
 import com.arstarcom.mobile.data.WorkspaceSnapshot
 import com.example.BuildConfig
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.cancelChildren
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -82,7 +83,7 @@ data class NativeUiState(
         get() = canPublish && draftTitle.isNotBlank() && draftCaption.isNotBlank() && destinationsSelected && !isPublishing
     val hasWorkspace: Boolean get() = !brands.isEmpty()
     val isEmptyWorkspace: Boolean
-        get() = isSignedIn && !isRefreshing && hasWorkspace && content.isEmpty() && accounts.isEmpty()
+        get() = isSignedIn && !isRefreshing && hasWorkspace && snapshot?.sectionErrors.orEmpty().isEmpty() && content.isEmpty() && accounts.isEmpty()
 }
 
 class ArstarcomNativeViewModel(
@@ -90,7 +91,8 @@ class ArstarcomNativeViewModel(
     private val sessionManager: SessionManager,
     private val store: SessionStore,
     private val repository: ArstarcomRepository,
-    private val baseUrl: String = BuildConfig.ARSTARCOM_BASE_URL
+    private val baseUrl: String = BuildConfig.ARSTARCOM_BASE_URL,
+    private val clearWebSession: () -> Unit = {}
 ) : ViewModel() {
 
     private val _state = MutableStateFlow(NativeUiState(baseUrl = baseUrl))
@@ -151,6 +153,9 @@ class ArstarcomNativeViewModel(
             val client: RegisteredClient = store.registeredClient()
                 ?.takeIf { it.redirectUris.isEmpty() || it.redirectUris.contains(redirectUri) }
                 ?: oauth.registerClient(endpoints, redirectUri).getOrElse {
+                    server.stop()
+                    loopbackServer = null
+                    pendingAuth = null
                     showNotice("App authorization could not be registered: ${it.message}", isError = true, retry = true)
                     _state.update { s -> s.copy(isAuthorizing = false) }
                     return@launch
@@ -164,14 +169,21 @@ class ArstarcomNativeViewModel(
                 redirectUri = redirectUri
             )
             pendingAuth = request
-            _state.update { it.copy(isAuthorizing = false) }
-            server.awaitCallback(::onLoopbackCallback)
+            server.awaitCallback { captured ->
+                viewModelScope.launch {
+                    if (loopbackServer !== server) return@launch
+                    loopbackServer = null
+                    onLoopbackCallback(captured)
+                }
+            }
             onAuthorizationUrl(request.authorizationUrl)
         }
     }
 
     private fun onLoopbackCallback(captured: com.arstarcom.mobile.auth.LoopbackRedirectServer.Captured?) {
         if (captured == null) {
+            pendingAuth = null
+            _state.update { it.copy(isAuthorizing = false) }
             showNotice("Sign-in was cancelled or timed out", isError = true, signIn = true)
             return
         }
@@ -190,6 +202,7 @@ class ArstarcomNativeViewModel(
         when (val parsed = OAuth2PkceFlow.parseCallback(redirectUri, request.state)) {
             is OAuthCallbackResult.Rejected -> {
                 pendingAuth = null
+                _state.update { it.copy(isAuthorizing = false) }
                 showNotice("Sign-in cancelled: ${parsed.reason}", isError = true, signIn = true)
             }
             is OAuthCallbackResult.Code -> {
@@ -231,17 +244,23 @@ class ArstarcomNativeViewModel(
     }
 
     fun reauthorize(onAuthorizationUrl: (String) -> Unit) {
-        sessionManager.signOut()
-        _state.update {
-            it.copy(isSignedIn = false, canPublish = false, canDraft = false, snapshot = null, grantedScopes = emptyList())
-        }
+        signOut()
         beginSignIn(onAuthorizationUrl)
     }
 
     fun signOut() {
+        viewModelScope.coroutineContext.cancelChildren()
+        pendingAuth = null
+        pendingEndpoints = null
+        pendingClientId = null
+        pendingRedirectUri = null
+        loopbackServer?.stop()
+        loopbackServer = null
+        refreshJob = null
         sessionManager.signOut()
+        clearWebSession()
         _state.update { NativeUiState(baseUrl = baseUrl) }
-        showNotice("Signed out of ARSTARCOM")
+        showNotice("Signed out of the app and its web console. Your external browser may still be signed in.")
     }
 
     override fun onCleared() {
@@ -312,8 +331,19 @@ class ArstarcomNativeViewModel(
     }
 
     fun selectBrand(brandId: String) {
+        val current = _state.value
+        if (brandId == current.selectedBrandId || current.brands.none { it.id == brandId }) return
+        if (current.isPublishing || current.isSavingDraft || current.isQueuing) {
+            showNotice("Finish the current request before switching brands.", isError = true)
+            return
+        }
         store.saveSelectedBrandId(brandId)
-        _state.update { it.copy(selectedBrandId = brandId, selectedDestinationIds = emptySet(), tab = NativeTab.DASHBOARD) }
+        _state.update {
+            it.copy(selectedBrandId = brandId, selectedDestinationIds = emptySet(), tab = NativeTab.DASHBOARD,
+                draftTitle = "", draftCaption = "", draftHashtags = "", draftMediaUrls = "", savedDraftId = null,
+                content = emptyList(), contentFilter = null, snapshot = null, queueConfig = null,
+                queueError = null, lastPublish = null, isRefreshing = true)
+        }
         refreshAll()
     }
 
@@ -321,9 +351,12 @@ class ArstarcomNativeViewModel(
         _state.update { it.copy(contentFilter = status) }
         if (!_state.value.isSignedIn) return
         viewModelScope.launch {
-            repository.loadContent(_state.value.selectedBrandId, status).fold(
-                onSuccess = { items -> _state.update { it.copy(content = items) } },
-                onFailure = { showNotice("Unable to load content: ${it.message}", isError = true, retry = true) }
+            val brand = _state.value.selectedBrandId ?: return@launch
+            repository.loadContent(brand, status).fold(
+                onSuccess = { items -> _state.update {
+                    if (it.isSignedIn && it.selectedBrandId == brand && it.contentFilter == status) it.copy(content = items) else it
+                } },
+                onFailure = { if (_state.value.selectedBrandId == brand) showNotice("Unable to load content: ${it.message}", isError = true, retry = true) }
             )
         }
     }
@@ -332,6 +365,7 @@ class ArstarcomNativeViewModel(
 
     fun toggleDestination(accountId: String) {
         _state.update { current ->
+            if (current.connectedAccounts.none { it.id == accountId }) return@update current
             val next = current.selectedDestinationIds.toMutableSet()
             if (!next.add(accountId)) next.remove(accountId)
             current.copy(selectedDestinationIds = next)
@@ -355,14 +389,29 @@ class ArstarcomNativeViewModel(
     }
 
     fun loadDraftIntoComposer(item: ContentItem) {
+        val current = _state.value
+        if (current.selectedBrandId != item.brandId || current.isPublishing || current.isSavingDraft || current.isQueuing) return
+        // The integration list excludes media metadata. Reuse copy only; never
+        // overwrite a stored post with incomplete media or stale destination data.
         _state.update {
-            it.copy(
-                tab = NativeTab.PUBLISH,
-                draftTitle = item.title,
-                draftCaption = item.caption,
-                draftHashtags = item.hashtags.joinToString(" "),
-                savedDraftId = item.id
-            )
+            it.copy(tab = NativeTab.PUBLISH, draftTitle = item.title,
+                draftCaption = item.caption, draftHashtags = item.hashtags.joinToString(" "),
+                draftMediaUrls = "", savedDraftId = null, selectedDestinationIds = emptySet(), lastPublish = null)
+        }
+        showNotice("Text copied to a new draft. Attach media again; edit the original in the web console.", openConsole = true)
+    }
+
+    fun acceptSharedText(text: String) {
+        val current = _state.value
+        if (!current.isSignedIn) {
+            showNotice("Sign in first, then share text again.", signIn = true)
+            return
+        }
+        if (current.isPublishing || current.isSavingDraft || current.isQueuing) return
+        _state.update {
+            it.copy(tab = NativeTab.PUBLISH, draftTitle = "", draftCaption = text.take(10_000),
+                draftHashtags = "", draftMediaUrls = "", savedDraftId = null,
+                selectedDestinationIds = emptySet(), lastPublish = null)
         }
     }
 
@@ -386,6 +435,7 @@ class ArstarcomNativeViewModel(
 
     fun saveDraft() {
         val current = _state.value
+        if (!current.isSignedIn || current.isSavingDraft || current.isPublishing || current.isQueuing) return
         val brandId = current.selectedBrandId
         if (brandId == null) {
             showNotice("Select a brand before saving a draft", isError = true)
@@ -429,7 +479,7 @@ class ArstarcomNativeViewModel(
 
     fun publishNow() {
         val current = _state.value
-        if (!current.isSignedIn) return
+        if (!current.isSignedIn || current.isPublishing || current.isSavingDraft || current.isQueuing) return
         if (!current.canPublish) {
             showNotice(
                 "Publishing needs the brandmind:publish permission, which this authorization did not grant.",
@@ -499,9 +549,9 @@ class ArstarcomNativeViewModel(
         _state.update { it.copy(queueError = null) }
         viewModelScope.launch {
             repository.loadQueueSettings(brandId).fold(
-                onSuccess = { config -> _state.update { it.copy(queueConfig = config, queueError = null) } },
+                onSuccess = { config -> _state.update { if (it.selectedBrandId == brandId) it.copy(queueConfig = config, queueError = null) else it } },
                 onFailure = { error ->
-                    _state.update { it.copy(queueConfig = null, queueError = error.message) }
+                    _state.update { if (it.selectedBrandId == brandId) it.copy(queueConfig = null, queueError = error.message) else it }
                 }
             )
         }
@@ -547,11 +597,11 @@ class ArstarcomNativeViewModel(
         viewModelScope.launch {
             repository.saveQueueSettings(update).fold(
                 onSuccess = { config ->
-                    _state.update { it.copy(queueConfig = config, queueError = null) }
+                    _state.update { if (it.selectedBrandId == update.brandId) it.copy(queueConfig = config, queueError = null) else it }
                     showNotice("Queue settings saved")
                 },
                 onFailure = { error ->
-                    _state.update { it.copy(queueError = error.message) }
+                    _state.update { if (it.selectedBrandId == update.brandId) it.copy(queueError = error.message) else it }
                     presentActionableError("Could not save queue settings", error)
                 }
             )
@@ -561,6 +611,7 @@ class ArstarcomNativeViewModel(
     /** Queues the saved draft (real id) to the selected destinations. */
     fun queueSavedDraft() {
         val current = _state.value
+        if (!current.isSignedIn || current.isQueuing || current.isPublishing || current.isSavingDraft) return
         val contentId = current.savedDraftId
         if (contentId == null) {
             showNotice("Save the draft first — queueing needs the server's draft id", isError = true)
@@ -651,11 +702,12 @@ class ArstarcomNativeViewModel(
             sessionManager: SessionManager,
             store: SessionStore,
             repository: ArstarcomRepository,
-            baseUrl: String = BuildConfig.ARSTARCOM_BASE_URL
+            baseUrl: String = BuildConfig.ARSTARCOM_BASE_URL,
+            clearWebSession: () -> Unit = {}
         ): ViewModelProvider.Factory = object : ViewModelProvider.Factory {
             @Suppress("UNCHECKED_CAST")
             override fun <T : ViewModel> create(modelClass: Class<T>): T =
-                ArstarcomNativeViewModel(oauth, sessionManager, store, repository, baseUrl) as T
+                ArstarcomNativeViewModel(oauth, sessionManager, store, repository, baseUrl, clearWebSession) as T
         }
     }
 }

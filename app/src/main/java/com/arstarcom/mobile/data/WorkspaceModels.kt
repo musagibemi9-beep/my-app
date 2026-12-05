@@ -517,7 +517,8 @@ data class WorkspaceSnapshot(
     val content: List<ContentItem>,
     val accounts: List<SocialAccount>,
     val calendar: List<CalendarEntry>,
-    val fetchedAtEpochMs: Long
+    val fetchedAtEpochMs: Long,
+    val sectionErrors: Map<String, String> = emptyMap()
 ) {
     val scheduledCount: Int get() = content.count { it.status == "scheduled" }
     val publishedCount: Int get() = content.count { it.status == "published" }

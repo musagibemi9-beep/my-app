@@ -4,6 +4,8 @@ import com.arstarcom.mobile.auth.OAuthEndpoints
 import com.arstarcom.mobile.auth.OAuthSession
 import com.arstarcom.mobile.auth.TokenResponse
 import com.arstarcom.mobile.net.ApiFailure
+import kotlinx.coroutines.async
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -135,5 +137,45 @@ class SessionManagerTest {
         )
         assertEquals(now + 120_000, session.accessTokenExpiresAtEpochMs)
         assertEquals(listOf("brandmind:read", "brandmind:schedules"), session.scopes)
+    }
+
+    @Test
+    fun `concurrent refreshes rotate only once`() = runTest {
+        val store = InMemorySessionStore().apply { saveSession(session(accessExpiresAt = now - 1)) }
+        var calls = 0
+        val manager = SessionManager(store, { _, _, _ ->
+            calls++
+            delay(10)
+            Result.success(TokenResponse(accessToken = "rotated", expiresIn = 3600, refreshToken = "rotated-refresh"))
+        }, { now })
+        val one = async { manager.validAccessToken() }
+        val two = async { manager.validAccessToken() }
+        assertEquals("rotated", one.await())
+        assertEquals("rotated", two.await())
+        assertEquals(1, calls)
+    }
+
+    @Test
+    fun `sign out while refreshing cannot restore the old session`() = runTest {
+        val store = InMemorySessionStore().apply { saveSession(session(accessExpiresAt = now - 1)) }
+        val manager = SessionManager(store, { _, _, _ ->
+            delay(100)
+            Result.success(TokenResponse(accessToken = "rotated", expiresIn = 3600))
+        }, { now })
+        val pending = async { manager.validAccessToken() }
+        delay(1)
+        manager.signOut()
+        assertNull(pending.await())
+        assertNull(store.session())
+    }
+
+    @Test
+    fun `publication retry key persists across session manager recreation`() {
+        val store = InMemorySessionStore().apply { saveSession(session()) }
+        val first = SessionManager(store, { _, _, _ -> Result.failure(AssertionError()) })
+        val second = SessionManager(store, { _, _, _ -> Result.failure(AssertionError()) })
+        val key = first.publicationKeyFor("access-1", "same payload")
+        assertEquals(key, second.publicationKeyFor("access-1", "same payload"))
+        assertFalse(key == second.publicationKeyFor("access-1", "different payload"))
     }
 }

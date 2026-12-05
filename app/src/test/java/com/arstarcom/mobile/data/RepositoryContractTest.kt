@@ -46,17 +46,24 @@ class RepositoryContractTest {
     private fun harness(
         scopes: List<String> = listOf("brandmind:read", "brandmind:drafts"),
         cookie: String? = null,
+        cookieUserId: String = "user-1",
         handler: (HttpRequest) -> HttpResponse
     ): Harness {
         val requests = mutableListOf<HttpRequest>()
         val gateway = object : HttpGateway {
             override fun execute(request: HttpRequest): HttpResponse {
+                if (request.url == "$baseUrl/api/preferences" && cookie != null) {
+                    return HttpResponse(200, """{"preferences":{"userId":"$cookieUserId"}}""")
+                }
                 requests += request
                 return handler(request)
             }
         }
         val store = InMemorySessionStore().apply {
-            saveSession(session(scopes))
+            val signed = session(scopes)
+            val payload = java.util.Base64.getUrlEncoder().withoutPadding().encodeToString(
+                """{"typ":"access","sub":"user-1"}""".toByteArray(Charsets.UTF_8))
+            saveSession(if (cookie == null) signed else signed.copy(accessToken = "$payload.signature"))
             saveEndpoints(OAuthEndpoints.production())
         }
         val manager = SessionManager(store, { _, _, _ -> Result.failure(AssertionError("not refreshed")) })
@@ -559,5 +566,36 @@ class RepositoryContractTest {
         val result = repo.loadWorkspaceSnapshot(brandId)
         assertTrue(result.isFailure)
         assertTrue(result.exceptionOrNull()?.message?.contains("Unable to process") == true)
+    }
+
+    @Test
+    fun `content lookup never substitutes another post or relies on unsupported id filter`() = runTest {
+        val (repo, requests) = harness {
+            HttpResponse(200, """{"items":[{"id":"other","title":"Other"},{"id":"$contentId","title":"Correct"}]}""")
+        }
+        assertEquals(contentId, repo.loadContentItem(contentId, brandId).getOrThrow().id)
+        assertFalse(requests.single().url.contains("contentId="))
+        assertTrue(requests.single().url.contains("brandId=$brandId"))
+        assertTrue(repo.loadContentItem("missing", brandId).isFailure)
+    }
+
+    @Test
+    fun `identical publish retry reuses the same UUID after a failed response`() = runTest {
+        val (repo, requests) = harness(scopes = listOf("brandmind:publish")) {
+            HttpResponse(503, """{"error":"Temporary outage"}""")
+        }
+        repeat(2) { assertTrue(repo.publishNow(brandId, "T", "C", listOf(accountA)).isFailure) }
+        assertEquals(requests[0].body, requests[1].body)
+        assertTrue(requests[0].body.orEmpty().contains("idempotencyKey"))
+    }
+
+    @Test
+    fun `cookie identity mismatch blocks queue request before mutation`() = runTest {
+        val (repo, requests) = harness(cookie = "sb-access-token=abc", cookieUserId = "other-user") {
+            throw AssertionError("Unexpected queue request")
+        }
+        val result = repo.queueContent(contentId, listOf(accountA))
+        assertTrue(result.exceptionOrNull() is ArstarcomRepository.SessionRequiredError)
+        assertTrue(requests.isEmpty())
     }
 }
