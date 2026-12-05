@@ -33,7 +33,7 @@ class SessionManagerTest {
     @Test
     fun `valid token is returned without refreshing`() = runTest {
         var refreshCalls = 0
-        val store = InMemorySessionStore().apply { saveSession(session()) }
+        val store = InMemorySessionStore().apply { saveSession(this@SessionManagerTest.session()) }
         val manager = SessionManager(store, { _, _, _ -> refreshCalls++; Result.failure(AssertionError()) }, { now })
 
         assertEquals("access-1", manager.validAccessToken())
