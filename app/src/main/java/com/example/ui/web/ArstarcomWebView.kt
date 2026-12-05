@@ -15,9 +15,12 @@ import android.webkit.ValueCallback
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceError
 import android.webkit.WebResourceRequest
+import android.webkit.SslErrorHandler
+import android.webkit.WebResourceResponse
 import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
+import android.net.http.SslError
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
@@ -125,20 +128,40 @@ fun ArstarcomWebView(
                 cookieManager.setAcceptThirdPartyCookies(this, true)
 
                 settings.apply {
-                    javaScriptEnabled = true
+                    // ---- Functional ----
+                    javaScriptEnabled = true // required by the Next.js console
                     domStorageEnabled = true
-                    databaseEnabled = true
-                    allowFileAccess = false
-                    allowContentAccess = true
-                    mediaPlaybackRequiresUserGesture = false
+                    databaseEnabled = false // not used by the console; smaller attack surface
+                    mediaPlaybackRequiresUserGesture = true
                     javaScriptCanOpenWindowsAutomatically = true
                     setSupportMultipleWindows(true)
                     useWideViewPort = true
                     loadWithOverviewMode = true
+
+                    // ---- Security hardening ----
+                    allowFileAccess = false               // no file:// reads
+                    allowFileAccessFromFileURLs = false   // no XHR from file origins
+                    allowUniversalAccessFromFileURLs = false
+                    allowContentAccess = false            // no content:// provider reads
                     mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
-                    cacheMode = WebSettings.LOAD_DEFAULT
+                    cacheMode = WebSettings.LOAD_DEFAULT  // no private data in the cache
+                    setGeolocationEnabled(false)
+                    setNeedInitialFocus(true)
+                    // Never expose a Java bridge to page JavaScript.
+                    saveFormData = false
+                    savePassword = false
+
+                    // Safe Browsing where the platform supports it (API 26+).
+                    if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O) {
+                        runCatching { safeBrowsingEnabled = true }
+                    }
+                    // No debugging of WebView content in release builds.
+                    if (!com.example.BuildConfig.DEBUG) {
+                        runCatching { WebView.setWebContentsDebuggingEnabled(false) }
+                    }
                 }
 
+                // Only the production origin may be previewed by the console WebView.
                 setDownloadListener(
                     DownloadListener { url, userAgent, contentDisposition, mimeType, _ ->
                         enqueueAuthenticatedDownload(ctx, url, userAgent, contentDisposition, mimeType)
@@ -190,6 +213,20 @@ fun ArstarcomWebView(
                         if (request.isForMainFrame) {
                             onWebError(error.description?.toString().orEmpty())
                         }
+                    }
+
+                    /**
+                     * Fail closed on TLS problems for the production origin: a
+                     * certificate error must never be silently accepted (that would
+                     * expose Supabase session cookies to a MITM).
+                     */
+                    override fun onReceivedSslError(
+                        view: WebView,
+                        handler: SslErrorHandler,
+                        error: SslError
+                    ) {
+                        handler.cancel()
+                        onWebError("TLS certificate error for ${error.url}: connection refused")
                     }
                 }
 

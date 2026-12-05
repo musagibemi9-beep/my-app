@@ -1,0 +1,54 @@
+name: Live Production Contract
+
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: "0 6 * * 1"
+
+jobs:
+  contract:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Probe ARSTARCOM production contracts
+        env:
+          BASE: https://arstarcom.vercel.app
+        run: |
+          set -uo pipefail
+          failures=0
+          probe() {
+            local path="$1" expected="$2" method="${3:-GET}"
+            local code
+            code=$(curl -s -o /tmp/body -w '%{http_code}' -X "$method" --max-time 20 "$BASE$path")
+            echo "| \`$path\` | $code | $expected |"
+            if ! echo " $expected " | grep -q " $code "; then failures=$((failures+1)); echo "::warning::unexpected $code for $path"; fi
+          }
+          {
+            echo "### ARSTARCOM production contract probe"
+            echo ""
+            echo "| endpoint | status | expected |"
+            echo "| --- | --- | --- |"
+          } > /tmp/table.md
+          {
+            probe /api/health "200"
+            probe /api/mcp/health "200"
+            probe /.well-known/oauth-authorization-server "200"
+            probe /.well-known/oauth-protected-resource "200"
+            probe /oauth/authorize "400 302 401"
+            probe /api/integrations/v1/openapi.json "200"
+            probe /api/publishing/publish-now "401 405"
+            probe /api/publishing/queue-settings "401"
+            probe /api/content "401"
+            probe /dashboard "200 307 302"
+            probe /login "200 307 302"
+            probe /auth/phone "200"
+            probe /auth/verify "200 307 302"
+            probe /dashboard/design-studio "200 307 302"
+            probe /dashboard/social-accounts "200 307 302"
+            probe /dashboard/crm "200 307 302"
+            probe /dashboard/analytics "200 307 302"
+            probe /dashboard/settings "200 307 302"
+          } >> /tmp/table.md
+          cat /tmp/table.md >> "$GITHUB_STEP_SUMMARY"
+          echo "failures=$failures" >> "$GITHUB_OUTPUT"
+          if [ "$failures" -gt 0 ]; then echo "::error::$failures contract probes returned unexpected status"; exit 1; fi

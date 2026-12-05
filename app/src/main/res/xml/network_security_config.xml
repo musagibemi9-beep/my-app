@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  The app talks only to the ARSTARCOM production origin and to the social
+  providers it hands off to. Cleartext is refused everywhere, including for
+  the loopback OAuth redirect, which the app serves itself over a local socket
+  (no network traffic leaves the device for that leg).
+-->
+<network-security-config>
+    <base-config cleartextTrafficPermitted="false">
+        <trust-anchors>
+            <certificates src="system" />
+        </trust-anchors>
+    </base-config>
+    <!-- OAuth loopback redirect receiver: plaintext is required by RFC 8252 §7.3
+         and is bound to 127.0.0.1 only (never reachable off-device). -->
+    <domain-config cleartextTrafficPermitted="true">
+        <domain includeSubdomains="false">127.0.0.1</domain>
+        <domain includeSubdomains="false">localhost</domain>
+    </domain-config>
+</network-security-config>

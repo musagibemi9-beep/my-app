@@ -1,0 +1,351 @@
+name: Android CI
+
+on:
+  push:
+    branches: ["**"]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: android-ci-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  GRADLE_OPTS: "-Dorg.gradle.daemon=false -Dorg.gradle.jvmargs=-Xmx4g -Dorg.gradle.parallel=true"
+
+jobs:
+  authenticated-e2e:
+    name: Authenticated end-to-end (demo account)
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    needs: build-and-test
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Check for demo credentials
+        id: creds
+        env:
+          EMAIL: ${{ secrets.ARSTARCOM_DEMO_EMAIL }}
+          PASSWORD: ${{ secrets.ARSTARCOM_DEMO_PASSWORD }}
+        run: |
+          if [ -n "${EMAIL:-}" ] && [ -n "${PASSWORD:-}" ]; then
+            echo "available=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "available=false" >> "$GITHUB_OUTPUT"
+            echo "::warning title=Demo account not configured::Set ARSTARCOM_DEMO_EMAIL / ARSTARCOM_DEMO_PASSWORD repository secrets to run the authenticated end-to-end suite."
+          fi
+
+      - name: Set up JDK 21
+        if: steps.creds.outputs.available == 'true'
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - name: Set up Android SDK
+        if: steps.creds.outputs.available == 'true'
+        uses: android-actions/setup-android@v3
+        with:
+          packages: "platform-tools platforms;android-36 build-tools;36.0.0"
+
+      - name: Set up Gradle
+        if: steps.creds.outputs.available == 'true'
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Authenticated end-to-end suite (mandatory when configured)
+        if: steps.creds.outputs.available == 'true'
+        env:
+          ARSTARCOM_DEMO_EMAIL: ${{ secrets.ARSTARCOM_DEMO_EMAIL }}
+          ARSTARCOM_DEMO_PASSWORD: ${{ secrets.ARSTARCOM_DEMO_PASSWORD }}
+        run: |
+          chmod +x gradlew
+          set +e
+          ./gradlew --no-daemon :app:testDebugUnitTest             --tests "com.arstarcom.mobile.e2e.*"             -PrunAuthenticatedE2e=true -PrunLiveContracts=true --stacktrace > /tmp/e2e.log 2>&1
+          status=$?
+          python3 - <<'PY'
+          import glob, xml.etree.ElementTree as ET
+          for path in glob.glob("app/build/test-results/**/TEST-*.xml", recursive=True):
+              root = ET.parse(path).getroot()
+              if root.tag != "testsuite":
+                  continue
+              print(f"::notice title=E2E {root.get('name')}::{root.get('tests')} tests, {root.get('failures')} failed, {root.get('errors')} errors")
+              for case in root.iter("testcase"):
+                  for bad in list(case.iter("failure")) + list(case.iter("error")):
+                      text = " ".join((bad.get("message") or "").replace("%", "%25").splitlines()[:1])[:350]
+                      print(f"::error title=E2E {case.get('name')}::{text}")
+          PY
+          if [ $status -ne 0 ]; then
+            echo "::error title=Authenticated E2E::exit $status - the demo-account flow failed, see the uploaded report"
+          fi
+          exit $status
+
+      - name: Upload E2E evidence
+        if: always() && steps.creds.outputs.available == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: authenticated-e2e-reports
+          path: |
+            app/build/reports/tests/**
+            app/build/test-results/**
+          if-no-files-found: warn
+          retention-days: 30
+
+  build-and-test:
+    name: Build, test & package APK
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+        with:
+          packages: "platform-tools platforms;android-36 build-tools;36.0.0"
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          cache-read-only: false
+
+      - name: Prepare Gradle wrapper (self-healing)
+        run: |
+          set -euo pipefail
+          if ! grep -q 'distributionUrl' gradle/wrapper/gradle-wrapper.properties 2>/dev/null; then
+            echo "Wrapper properties missing - regenerating via gradle wrapper"
+            gradle wrapper --gradle-version 9.3.1 --distribution-type bin
+          fi
+          chmod +x gradlew
+
+      - name: Verify fresh-clone build contract
+        run: ./gradlew --no-daemon help -q
+
+      - name: Compile (diagnosable)
+        run: |
+          set +e
+          ./gradlew --no-daemon :app:compileDebugKotlin :app:compileDebugUnitTestKotlin --stacktrace > /tmp/compile.log 2>&1
+          status=$?
+          if [ $status -ne 0 ]; then
+            grep -E "^e: " /tmp/compile.log | head -40 | while IFS= read -r line; do
+              escaped=$(printf '%s' "$line" | sed 's/%/%25/g; s/\r//g')
+              file=$(printf '%s' "$line" | sed -n 's|^e: file://\([^:]*\):.*|\1|p')
+              if [ -n "$file" ]; then echo "::error file=$file,title=Kotlin::$escaped"; else echo "::error title=Kotlin::$escaped"; fi
+            done
+            grep -E "What went wrong|Caused by" -A3 /tmp/compile.log | head -20 | while IFS= read -r line; do
+              escaped=$(printf '%s' "$line" | sed 's/%/%25/g; s/\r//g')
+              [ -n "$escaped" ] && echo "::error title=Gradle::$escaped"
+            done
+            {
+              echo "## Compilation diagnostics"
+              echo '```'
+              grep -E "^e: |What went wrong|Caused by" /tmp/compile.log | head -120
+              echo '```'
+            } >> "$GITHUB_STEP_SUMMARY"
+          fi
+          exit $status
+
+      - name: Pre-warm Robolectric Android-all jar
+        run: |
+          # Robolectric downloads a ~120 MB android-all jar on first run; Maven
+          # Central frequently answers 429 under CI load, so warm it with retries
+          # and point Robolectric at the canonical host.
+          VERSION="15-robolectric-12650502-i7"
+          DEST="$HOME/.m2/repository/org/robolectric/android-all-instrumented/$VERSION"
+          mkdir -p "$DEST"
+          if [ ! -s "$DEST/android-all-instrumented-$VERSION.jar" ]; then
+            for attempt in 1 2 3 4 5; do
+              echo "download attempt $attempt"
+              if curl -fsSL --retry 3 --retry-delay 5 --retry-all-errors \
+                "https://repo.maven.apache.org/maven2/org/robolectric/android-all-instrumented/$VERSION/android-all-instrumented-$VERSION.jar" \
+                -o "$DEST/android-all-instrumented-$VERSION.jar.part"; then
+                mv "$DEST/android-all-instrumented-$VERSION.jar.part" "$DEST/android-all-instrumented-$VERSION.jar"
+                break
+              fi
+              sleep $((attempt * 10))
+            done
+          fi
+          ls -lh "$DEST" || true
+
+      - name: Unit tests (JVM + Robolectric)
+        env:
+          ROBOLECTRIC_MAVEN_REPOSITORY_URL: https://repo.maven.apache.org/maven2
+        run: |
+          set +e
+          ./gradlew --no-daemon :app:testDebugUnitTest --stacktrace > /tmp/test.log 2>&1
+          status=$?
+          if [ $status -ne 0 ]; then
+            grep -E "^[a-zA-Z0-9_.]+ > .* FAILED" /tmp/test.log | head -40 | while IFS= read -r line; do
+              escaped=$(printf '%s' "$line" | sed 's/%/%25/g; s/\r//g')
+              echo "::error title=Test failure::$escaped"
+            done
+            grep -E "java.lang.AssertionError|org.junit.ComparisonFailure|expected:|IllegalStateException|Exception:" /tmp/test.log | head -30 | while IFS= read -r line; do
+              escaped=$(printf '%s' "$line" | sed 's/%/%25/g; s/\r//g')
+              echo "::error title=Assertion::$escaped"
+            done
+            {
+              echo "## Test failures"
+              echo '```'
+              grep -E "FAILED|AssertionError|expected|actual|What went wrong|Exception|at com\.arstarcom|at com\.example" /tmp/test.log | head -250
+              echo '```'
+            } >> "$GITHUB_STEP_SUMMARY"
+          fi
+          exit $status
+
+      - name: Report unit-test evidence
+        if: always()
+        run: |
+          python3 - <<'PY'
+          import glob, xml.etree.ElementTree as ET
+          total = failures = errors = skipped = 0
+          rows = []
+          for path in glob.glob("app/build/test-results/testDebugUnitTest/*.xml"):
+              try:
+                  root = ET.parse(path).getroot()
+              except Exception:
+                  continue
+              if root.tag != "testsuite":
+                  continue
+              t=int(root.get("tests",0)); f=int(root.get("failures",0))
+              e=int(root.get("errors",0)); s=int(root.get("skipped",0))
+              total+=t; failures+=f; errors+=e; skipped+=s
+              rows.append((root.get("name","?"), t, f, e, s))
+          print(f"::notice title=UNIT totals::{total} tests, {failures} failed, {errors} errors, {skipped} skipped")
+          for n,t,f,e,s in sorted(rows):
+              print(f"::notice title=UNIT {n}::{t} tests, {f} failed, {s} skipped")
+          PY
+
+      - name: Live production contract tests
+        id: live
+        run: |
+          set +e
+          ./gradlew --no-daemon :app:testDebugUnitTest --tests "com.arstarcom.mobile.live.*"             -PrunLiveContracts=true --rerun-tasks --stacktrace > /tmp/live.log 2>&1
+          status=$?
+          python3 - <<'PY'
+          import glob, xml.etree.ElementTree as ET
+          for path in glob.glob("app/build/test-results/**/TEST-*.xml", recursive=True):
+              root = ET.parse(path).getroot()
+              if root.tag != "testsuite":
+                  continue
+              for case in root.iter("testcase"):
+                  for bad in list(case.iter("failure")) + list(case.iter("error")):
+                      msg = (bad.get("message") or "").replace("%", "%25").splitlines()[:1]
+                      text = " ".join(msg)[:350]
+                      print(f"::error title=LIVE {case.get('name')}::{text}")
+          PY
+          if [ $status -ne 0 ]; then
+            echo "::error title=Live contract suite::exit $status - production contract drift detected"
+          fi
+          exit $status
+
+      - name: Lint (mandatory gate)
+        run: |
+          set +e
+          ./gradlew --no-daemon :app:lintDebug -PciLintGate=true --stacktrace > /tmp/lint.log 2>&1
+          status=$?
+          if [ $status -ne 0 ]; then
+            sed -n '/^\/.*\.kt\|^\/.*\.xml\|Error:\|error:/p' /tmp/lint.log | head -40 | while IFS= read -r line; do
+              escaped=$(printf '%s' "$line" | sed 's/%/%25/g; s/\r//g')
+              echo "::error title=Lint::$escaped"
+            done
+            echo "::error title=Lint gate::lint reported errors; fix them before merging"
+          fi
+          exit $status
+
+      - name: Assemble debug APK
+        run: ./gradlew --no-daemon :app:assembleDebug --stacktrace
+
+      - name: Assemble release APK (unsigned unless signing secrets provided)
+        run: ./gradlew --no-daemon :app:assembleRelease --stacktrace
+
+      - name: Report test evidence
+        if: always()
+        run: |
+          python3 - <<'PY'
+          import glob, os, xml.etree.ElementTree as ET
+          total = failures = errors = skipped = 0
+          suites = []
+          for path in glob.glob("app/build/test-results/**/*.xml", recursive=True):
+              try:
+                  root = ET.parse(path).getroot()
+              except Exception:
+                  continue
+              if root.tag != "testsuite":
+                  continue
+              name = root.get("name", os.path.basename(path))
+              t = int(root.get("tests", 0)); f = int(root.get("failures", 0))
+              e = int(root.get("errors", 0)); sk = int(root.get("skipped", 0))
+              total += t; failures += f; errors += e; skipped += sk
+              suites.append((name, t, f, e, sk, float(root.get("time", 0) or 0)))
+          print(f"::notice title=Test totals::{total} tests, {failures} failures, {errors} errors, {skipped} skipped")
+          for name, t, f, e, sk, tm in sorted(suites):
+              print(f"::notice title={name}::{t} tests, {f} failed, {e} errors, {sk} skipped ({tm:.1f}s)")
+          with open("test-summary.txt", "w") as fh:
+              fh.write(f"total={total} failures={failures} errors={errors} skipped={skipped}\n")
+              for name, t, f, e, sk, tm in sorted(suites):
+                  fh.write(f"{name}: {t} tests, {f} failed, {e} errors, {sk} skipped\n")
+          PY
+          cat test-summary.txt >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Collect artifacts
+        if: always()
+        run: |
+          set -euo pipefail
+          mkdir -p ci-artifacts
+          find app/build/outputs/apk -name "*.apk" -exec cp {} ci-artifacts/ \; 2>/dev/null || true
+          find app/build/reports/tests -type f \( -name "index.html" -o -name "*.xml" \) -print0 2>/dev/null \
+            | xargs -0 -I{} cp --parents {} ci-artifacts/ 2>/dev/null || true
+          find app/build/reports/lint-results-debug.* -maxdepth 0 2>/dev/null \
+            | xargs -I{} cp {} ci-artifacts/ 2>/dev/null || true
+          ls -la ci-artifacts
+
+      - name: Publish test results summary
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: android-test-reports
+          path: |
+            app/build/reports/tests/**
+            app/build/test-results/**
+            app/build/reports/lint-results-debug.*
+          if-no-files-found: warn
+          retention-days: 14
+
+      - name: Upload debug APK
+        if: success()
+        uses: actions/upload-artifact@v4
+        with:
+          name: arstarcom-debug-apk
+          path: app/build/outputs/apk/debug/*.apk
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Upload release APK
+        if: success()
+        uses: actions/upload-artifact@v4
+        with:
+          name: arstarcom-release-apk
+          path: app/build/outputs/apk/release/*.apk
+          if-no-files-found: warn
+          retention-days: 30
+
+      - name: Job summary
+        if: always()
+        run: |
+          {
+            echo "## ARSTARCOM Android CI";
+            echo "";
+            echo "| Artifact | Status |";
+            echo "| --- | --- |";
+            for f in ci-artifacts/*.apk; do
+              [ -e "$f" ] || continue;
+              echo "| \`$(basename "$f")\` | $(du -h "$f" | cut -f1) |";
+            done
+          } >> "$GITHUB_STEP_SUMMARY"
