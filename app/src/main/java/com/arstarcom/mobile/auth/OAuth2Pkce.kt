@@ -51,9 +51,19 @@ data class AuthorizationRequest(
 )
 
 object OAuth2PkceFlow {
+    /**
+     * Production only accepts `https` or `localhost` redirect URIs at client
+     * registration (verified by live contract tests), so the native app uses an
+     * RFC 8252 loopback redirect on 127.0.0.1 instead of a custom scheme.
+     */
+    const val LOOPBACK_HOST = "127.0.0.1"
+
+    fun loopbackRedirectUri(port: Int): String = "http://$LOOPBACK_HOST:$port/callback"
+
+    /** Kept for deep-link parsing tests; not used for registration. */
     const val REDIRECT_SCHEME = "arstarcom"
     const val REDIRECT_HOST = "oauth"
-    const val REDIRECT_URI = "$REDIRECT_SCHEME://$REDIRECT_HOST/callback"
+    const val REDIRECT_URI = "http://127.0.0.1:43821/callback"
 
     fun newState(random: SecureRandom = SecureRandom()): String {
         val bytes = ByteArray(32).also(random::nextBytes)
@@ -96,7 +106,13 @@ object OAuth2PkceFlow {
     fun parseCallback(rawUrl: String, expectedState: String): OAuthCallbackResult {
         val uri = runCatching { java.net.URI(rawUrl) }.getOrNull()
             ?: return OAuthCallbackResult.Rejected("malformed callback")
-        if (!uri.scheme.equals(REDIRECT_SCHEME, true) || !uri.host.equals(REDIRECT_HOST, true)) {
+        val isLoopback = uri.scheme.equals("http", true) &&
+            (uri.host == LOOPBACK_HOST || uri.host == "localhost") &&
+            uri.path.orEmpty().startsWith("/callback")
+        val isCustomScheme = uri.scheme.equals(REDIRECT_SCHEME, true) &&
+            uri.host.equals(REDIRECT_HOST, true) &&
+            uri.path.orEmpty().startsWith("/callback")
+        if (!isLoopback && !isCustomScheme) {
             return OAuthCallbackResult.Rejected("foreign callback")
         }
         val params = parseQuery(uri.rawQuery.orEmpty())

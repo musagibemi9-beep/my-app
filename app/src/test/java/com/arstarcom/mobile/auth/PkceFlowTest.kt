@@ -49,15 +49,35 @@ class PkceFlowTest {
         assertFalse(url.contains(request.codeVerifier))
         assertFalse(url.contains("code_challenge_method=plain"))
         assertTrue(url.contains("scope=brandmind%3Aread%20brandmind%3Adrafts%20brandmind%3Apublish"))
-        assertTrue(url.contains("redirect_uri=arstarcom%3A%2F%2Foauth%2Fcallback"))
+        assertTrue(url.contains("redirect_uri=http%3A%2F%2F127.0.0.1%3A43821%2Fcallback"))
         assertTrue(url.contains("state=${request.state}"))
     }
 
     @Test
     fun `callback with matching state yields the code`() {
         val state = "state-abc"
-        val result = OAuth2PkceFlow.parseCallback("arstarcom://oauth/callback?code=xyz&state=state-abc", state)
-        assertEquals(OAuthCallbackResult.Code("xyz"), result)
+        assertEquals(
+            OAuthCallbackResult.Code("xyz"),
+            OAuth2PkceFlow.parseCallback("arstarcom://oauth/callback?code=xyz&state=state-abc", state)
+        )
+        // RFC 8252 loopback redirect used in production
+        assertEquals(
+            OAuthCallbackResult.Code("xyz"),
+            OAuth2PkceFlow.parseCallback("http://127.0.0.1:43821/callback?code=xyz&state=state-abc", state)
+        )
+        assertEquals(
+            OAuthCallbackResult.Code("xyz"),
+            OAuth2PkceFlow.parseCallback("http://localhost:43822/callback?code=xyz&state=state-abc", state)
+        )
+    }
+
+    @Test
+    fun `loopback redirect URIs are https-free localhost only`() {
+        assertEquals("http://127.0.0.1:43821/callback", OAuth2PkceFlow.loopbackRedirectUri(43821))
+        assertTrue(
+            "custom schemes are rejected by production registration",
+            !OAuth2PkceFlow.loopbackRedirectUri(43821).startsWith("arstarcom://")
+        )
     }
 
     @Test
@@ -70,6 +90,8 @@ class PkceFlowTest {
     @Test
     fun `callback from a foreign scheme or host is rejected`() {
         assertTrue(OAuth2PkceFlow.parseCallback("https://evil.example/callback?code=x&state=s", "s") is OAuthCallbackResult.Rejected)
+        assertTrue(OAuth2PkceFlow.parseCallback("http://192.168.1.9:43821/callback?code=x&state=s", "s") is OAuthCallbackResult.Rejected)
+        assertTrue(OAuth2PkceFlow.parseCallback("http://127.0.0.1:43821/other?code=x&state=s", "s") is OAuthCallbackResult.Rejected)
         assertTrue(OAuth2PkceFlow.parseCallback("arstarcom://evil/callback?code=x&state=s", "s") is OAuthCallbackResult.Rejected)
         assertTrue(OAuth2PkceFlow.parseCallback("not a uri at all", "s") is OAuthCallbackResult.Rejected)
     }

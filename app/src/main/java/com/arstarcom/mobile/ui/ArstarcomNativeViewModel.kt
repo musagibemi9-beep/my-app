@@ -88,6 +88,8 @@ class ArstarcomNativeViewModel(
     private var pendingAuth: AuthorizationRequest? = null
     private var pendingEndpoints: OAuthEndpoints? = null
     private var pendingClientId: String? = null
+    private var pendingRedirectUri: String? = null
+    private var loopbackServer: com.arstarcom.mobile.auth.LoopbackRedirectServer? = null
     private var refreshJob: Job? = null
 
     init {
@@ -132,8 +134,22 @@ class ArstarcomNativeViewModel(
             store.saveEndpoints(endpoints)
             pendingEndpoints = endpoints
 
+            // RFC 8252 §7.3: production accepts only https/localhost redirect URIs,
+            // so the app listens on a loopback port and registers that exact URI.
+            val server = loopbackServer ?: com.arstarcom.mobile.auth.LoopbackRedirectServer().also {
+                loopbackServer = it
+                runCatching { it.start() }.onFailure { error ->
+                    showNotice("Cannot open the secure sign-in listener: ${error.message}", isError = true, retry = true)
+                    _state.update { s -> s.copy(isAuthorizing = false) }
+                    return@launch
+                }
+            }
+            val redirectUri = com.arstarcom.mobile.auth.OAuth2PkceFlow.loopbackRedirectUri(server.port)
+            pendingRedirectUri = redirectUri
+
             val client: RegisteredClient = store.registeredClient()
-                ?: oauth.registerClient(endpoints, OAuth2PkceFlow.REDIRECT_URI).getOrElse {
+                ?.takeIf { it.redirectUris.contains(redirectUri) }
+                ?: oauth.registerClient(endpoints, redirectUri).getOrElse {
                     showNotice("App authorization could not be registered: ${it.message}", isError = true, retry = true)
                     _state.update { s -> s.copy(isAuthorizing = false) }
                     return@launch
@@ -143,12 +159,23 @@ class ArstarcomNativeViewModel(
             val request = OAuth2PkceFlow.buildAuthorizationRequest(
                 authorizationEndpoint = endpoints.authorizationEndpoint,
                 clientId = client.clientId,
-                scopes = REQUESTED_SCOPES
+                scopes = REQUESTED_SCOPES,
+                redirectUri = redirectUri
             )
             pendingAuth = request
             _state.update { it.copy(isAuthorizing = false) }
+
+            server.awaitCallback { captured -> onLoopbackCallback(captured) }
             onAuthorizationUrl(request.authorizationUrl)
         }
+    }
+
+    private fun onLoopbackCallback(captured: com.arstarcom.mobile.auth.LoopbackRedirectServer.Captured?) {
+        if (captured == null) {
+            showNotice("Sign-in was cancelled or timed out", isError = true, signIn = true)
+            return
+        }
+        onAuthorizationRedirect(captured.rawCallbackUrl)
     }
 
     /** Called from the Activity when Chrome Custom Tabs returns the deep link. */
@@ -156,6 +183,7 @@ class ArstarcomNativeViewModel(
         val request = pendingAuth
         val endpoints = pendingEndpoints
         val clientId = pendingClientId
+        val redirectTarget = pendingRedirectUri
         if (request == null || endpoints == null || clientId == null) {
             showNotice("Authorization response received without a pending request", isError = true)
             return
@@ -169,7 +197,13 @@ class ArstarcomNativeViewModel(
                 pendingAuth = null
                 viewModelScope.launch {
                     _state.update { it.copy(isAuthorizing = true) }
-                    oauth.exchangeCode(endpoints, clientId, parsed.authorizationCode, request.codeVerifier)
+                    oauth.exchangeCode(
+                        endpoints = endpoints,
+                        clientId = clientId,
+                        code = parsed.authorizationCode,
+                        verifier = request.codeVerifier,
+                        redirectUri = redirectTarget ?: com.arstarcom.mobile.auth.OAuth2PkceFlow.REDIRECT_URI
+                    )
                         .onSuccess { token -> persistToken(endpoints, clientId, token) }
                         .onFailure { error ->
                             showNotice("Sign-in failed: ${error.message}", isError = true, signIn = true)
@@ -209,6 +243,12 @@ class ArstarcomNativeViewModel(
     }
 
     // ------------------------------------------------------------------ data
+
+    override fun onCleared() {
+        super.onCleared()
+        loopbackServer?.stop()
+        loopbackServer = null
+    }
 
     fun selectTab(tab: NativeTab) {
         _state.update { it.copy(tab = tab) }

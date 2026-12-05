@@ -159,13 +159,19 @@ class ArstarcomOAuthClient(
             }
         }
 
-    suspend fun exchangeCode(endpoints: OAuthEndpoints, clientId: String, code: String, verifier: String): Result<TokenResponse> =
+    suspend fun exchangeCode(
+        endpoints: OAuthEndpoints,
+        clientId: String,
+        code: String,
+        verifier: String,
+        redirectUri: String = OAuth2PkceFlow.REDIRECT_URI
+    ): Result<TokenResponse> =
         withContext(Dispatchers.IO) {
             runCatching {
                 val form = listOf(
                     HttpFormField("grant_type", "authorization_code"),
                     HttpFormField("code", code),
-                    HttpFormField("redirect_uri", OAuth2PkceFlow.REDIRECT_URI),
+                    HttpFormField("redirect_uri", redirectUri),
                     HttpFormField("client_id", clientId),
                     HttpFormField("code_verifier", verifier)
                 )

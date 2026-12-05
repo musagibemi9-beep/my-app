@@ -78,8 +78,9 @@ class ArstarcomOAuthClientTest {
                 HttpResponse(404, "")
             }
         }
+        val redirectUri = OAuth2PkceFlow.loopbackRedirectUri(43821)
         val client = ArstarcomOAuthClient(gateway)
-            .registerClient(OAuthEndpoints.production(), OAuth2PkceFlow.REDIRECT_URI)
+            .registerClient(OAuthEndpoints.production(), redirectUri)
             .getOrThrow()
 
         assertEquals("arstarcom-android-7f3a", client.clientId)
@@ -88,7 +89,8 @@ class ArstarcomOAuthClientTest {
 
         val body = gateway.requests.single().body.orEmpty()
         assertTrue(body.contains("\"token_endpoint_auth_method\":\"none\""))
-        assertTrue(body.contains("arstarcom://oauth/callback"))
+        assertTrue("loopback URI must be registered: $body", body.contains(redirectUri))
+        assertFalse("custom schemes are rejected by production", body.contains("arstarcom://"))
         assertTrue(body.contains("authorization_code"))
         assertFalse(body.contains("client_secret"))
     }
@@ -122,6 +124,7 @@ class ArstarcomOAuthClientTest {
         assertEquals("verifier-9", fields["code_verifier"])
         assertEquals("client-1", fields["client_id"])
         assertEquals(OAuth2PkceFlow.REDIRECT_URI, fields["redirect_uri"])
+        assertTrue(fields["redirect_uri"].orEmpty().startsWith("http://127.0.0.1:"))
         assertFalse(fields.containsKey("client_secret"))
     }
 
