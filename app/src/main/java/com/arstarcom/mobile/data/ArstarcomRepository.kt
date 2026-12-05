@@ -40,24 +40,21 @@ class ArstarcomRepository(
 
     // ---------------------------------------------------------------- profile
 
-    suspend fun loadProfile(): Result<WorkspaceProfile> = authorized { token ->
-        // The integrations profile is the only public, scope-guarded identity route.
-        val attempt = getJson("/api/integrations/v1/profile", token)
-        attempt.fold(
-            onSuccess = { profile -> profile.toWorkspaceProfile() },
-            onFailure = { error ->
-                if (error is ApiFailure && error.statusCode == 404) {
+    suspend fun loadProfile(): Result<WorkspaceProfile> {
+        val token = sessionManager.validAccessToken() ?: return Result.failure(UnsignedInError())
+        return runCatching {
+            try {
+                // The integrations profile is the only public, scope-guarded identity route.
+                getJson("/api/integrations/v1/profile", token).toWorkspaceProfile()
+            } catch (error: ApiFailure) {
+                if (error.statusCode == 404) {
                     // Fall back to the workspace preferences route used by the web app.
-                    val prefs = getJson("/api/preferences", token)
-                    prefs.fold(
-                        onSuccess = { json -> json.toWorkspaceProfile() },
-                        onFailure = { throw it }
-                    )
+                    getJson("/api/preferences", token).toWorkspaceProfile()
                 } else {
                     throw error
                 }
             }
-        )
+        }
     }
 
     suspend fun loadBrands(): Result<List<Brand>> = authorized { token ->
