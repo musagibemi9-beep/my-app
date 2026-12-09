@@ -1,47 +1,84 @@
-# ARSTARCOM Android
+# ARSTARCOM / Review Engine
 
-Official Android mobile client for the live **ARSTARCOM** SaaS platform (`https://arstarcom.vercel.app`).
+This repository contains the **Review Engine** — a complete, $0-start local reputation business in a box — plus the original ARSTARCOM Android client it grew next to.
 
-This application is a **production-connected native Android hybrid client** (Kotlin + Jetpack Compose + Material 3) that reuses the live ARSTARCOM backend, Supabase authentication, multi-brand workspaces, publishing engine, Design Studio, CRM, analytics, automation workers, and MCP server directly—with **zero mock data, zero local substitute databases, and zero simulated publishing**.
+> **Start here if you're the operator:** open [`docs/PLAYBOOK.md`](docs/PLAYBOOK.md). It is the 30-day plan, the pricing, the outreach scripts, and the honest math from $0 to $20,000/month.
 
-See [`docs/MOBILE_PARITY_AUDIT.md`](docs/MOBILE_PARITY_AUDIT.md) for the complete platform feature inventory, gap analysis against the removed prototype, architectural comparison (Capacitor vs. Native vs. PWA), and feature support matrix.
+---
 
-## Architecture Highlights
+## What's in the box
 
-- **Direct Production Parity**: Connects directly to `BuildConfig.ARSTARCOM_BASE_URL` (default `https://arstarcom.vercel.app`, configurable via `.env` or AI Studio Secrets panel).
-- **Compact, Icon-First ARSTARCOM UI**: Uses the official ARSTARCOM Orbital Star logo (`res/drawable/arstarcom_logo.png` and adaptive launcher icon), compact top bar with live backend status indicator, adaptive bottom `NavigationBar` (phones) / `NavigationRail` (tablets/foldables), and an icon-first Modules Launcher covering all verified production routes.
-- **Persistent Authenticated Sessions**: Android `WebView` with persistent `CookieManager` (first-party + third-party cookies flushed across lifecycle transitions) supporting real Supabase Email/Password, Magic Link, Phone OTP (`/auth/phone`), and MFA (`/auth/verify`).
-- **OAuth & External Navigation Policy**: Keeps same-origin and social OAuth callback flows inside the authenticated session, routes Google OAuth (`accounts.google.com`) to Chrome Custom Tabs (respecting Google's WebView policy), opens external links in Custom Tabs, and blocks unsafe schemes (`javascript:`, `file:`).
-- **Native Android Integrations**:
-  - **Zero-Permission Photo Picker & SAF Document Picker**: Supports uploading images, videos, and PDFs (Media Library, Create Studio, Design Studio) without requesting broad storage permissions.
-  - **Authenticated Downloads**: Forwards session cookies to Android `DownloadManager` for brand knowledge and studio exports.
-  - **Android Share Sheet (`ACTION_SEND`)**: Share text or URLs from any Android app directly into ARSTARCOM Create Studio.
-  - **Live Production Telemetry Sheet**: Queries real `GET /api/health`, `GET /api/mcp/health`, and `GET /.well-known/oauth-authorization-server` endpoints.
+| Piece | Route | What it does |
+|---|---|---|
+| **Landing page** | `/` | The offer, the sourced market numbers, the price ladder, and the "straight answers" FAQ. |
+| **Free QR tool** | `/tool` | Paste a Google review link → printable A5 counter sheet with QR + a customer-sent WhatsApp message. Free, no signup — this is the lead magnet. |
+| **Reply Studio** | `/app` → Reply Studio | Paste any review → a specific, policy-safe, non-defensive reply. Flags policy risk (gating, incentives, removal promises) and privacy risk (health, payment, legal). |
+| **Operator Console** | `/app` → Operator Console | City + niche → client target, realistic timeline, pricing menu, cold email, WhatsApp follow-up, counter script, path to $20k, weekly scoreboard. |
+| **Learn & Monetize** | `/app` → Learn & Monetize | 14-day path, sourced market data, why people fail, $0 stack, skills ladder, ethics, starter-kit capture. |
+| **Short links** | `/r/:code` | Turns long Google review URLs into clean, scannable links (fallback storage keeps it working with no database). |
+| **API** | `/api/*` | `health`, `config`, `tools/shorten`, `leads`, `reply`, `plans`. |
 
-## Build & Test Instructions
+Everything runs on **zero paid dependencies**: Node 22 standard library only. Storage degrades gracefully: Supabase → local JSON → in-memory.
 
-### Prerequisites
-- JDK 21
-- Android SDK 36 (`ANDROID_SDK_ROOT` configured)
-- Gradle 9.3.1
+## Run it locally
 
-### Configuration
-Optional base URL override (defaults to `https://arstarcom.vercel.app` from `.env.example`):
-```properties
-ARSTARCOM_BASE_URL=https://arstarcom.vercel.app
-```
-
-### Build Debug APK
 ```bash
-gradle :app:assembleDebug
+npm run dev        # http://localhost:3000
+npm test           # 18 tests: reply engine + API (no network needed)
 ```
-Output APK: `app/build/outputs/apk/debug/app-debug.apk`
 
-### Run Automated Tests (JVM Unit + Robolectric UI Tests)
-```bash
-gradle :app:testDebugUnitTest
+Optional `.env` (already used by the sandbox, never committed):
+
 ```
-Test suites:
-- `ArstarcomRoutesTest`: Verified route resolution, longest-prefix matching, OAuth/security URL classification, share intent encoding.
-- `ArstarcomBackendClientTest`: Strict JSON parsing and failure handling against live `/api/health`, `/api/mcp/health`, and OAuth discovery schemas.
-- `ArstarcomRobolectricTest`: Android resource/logo verification and Compose UI Critical User Journeys (tab navigation, module launcher, offline recovery).
+SUPABASE_URL=https://<project>.supabase.co
+SUPABASE_ANON_KEY=...
+SUPABASE_SERVICE_ROLE_KEY=...
+PUBLIC_BASE_URL=https://your-domain.com
+```
+
+With no Supabase keys the app still works — it stores leads and short links in `.data/store.json`.
+
+## Deploy free
+
+- **Vercel:** import this repo. `vercel.json` already rewrites `/api/*` and `/r/*` to the serverless function and serves `public/` statically. Add the three env vars above in project settings.
+- **Supabase:** run `supabase/schema.sql` (or create the same tables) once. The live sandbox project uses a `re_` prefix, which is why `SUPABASE_TABLE_PREFIX` exists; set it to `re_` for that project, leave it empty for a fresh one.
+
+## API contract
+
+```http
+GET  /api/health              -> { ok, storage, auth, leads }
+GET  /api/config              -> { supabaseUrl, supabaseAnonKey, authEnabled }
+POST /api/tools/shorten       { url }                  -> { slug, short }
+GET  /r/:slug                 -> 302 to the saved URL
+POST /api/leads               { email, phone?, business?, source? } -> 201
+POST /api/reply               { review, options }      -> { reply, bucket, severity, policyFlags, highlights, wordCount }
+POST /api/plans               { inputs, result, business } -> 201
+GET  /api/plans               (Bearer token)           -> { plans }
+```
+
+`POST /api/reply` is a pure function of the review — no account, no key, no model call required. An optional AI polish step can be configured in the browser (any OpenAI-compatible endpoint).
+
+## Honesty notes
+
+- The numbers on the landing page are sourced and dated in the footer and in `docs/EVIDENCE.md`.
+- The reply engine is deterministic rules, not a language model. It will not write poetry; it will write something safe you can edit in 20 seconds. That is the product: **judgment plus speed, not magic**.
+- Nothing here promises review removal, review gating, or incentives. Those get client profiles suspended and end businesses.
+
+## Repository layout
+
+```
+api/index.js            serverless + local API handler
+server.js               zero-dependency local server
+lib/                    http helpers, storage, auth, env loader
+public/                 landing, tool, app (all static, CSP-safe)
+test/                   node:test suites (18 tests)
+supabase/schema.sql     tables + RLS for a fresh project
+docs/                   PLAYBOOK, EVIDENCE, SETUP, CURRICULUM
+app/ etc.               original ARSTARCOM Android client (unchanged)
+```
+
+---
+
+## The original ARSTARCOM Android client
+
+The repository still contains the native Kotlin/Jetpack Compose client for the live ARSTARCOM SaaS platform (`https://arstarcom.vercel.app`). See [`docs/MOBILE_PARITY_AUDIT.md`](docs/MOBILE_PARITY_AUDIT.md) for its feature inventory and support matrix. Build with `gradle :app:assembleDebug` (JDK 21, Android SDK 36); tests with `gradle :app:testDebugUnitTest`.

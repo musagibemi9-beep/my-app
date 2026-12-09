@@ -1,0 +1,16 @@
+{
+  "name": "review-engine",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Review Engine \u2014 the free Google review QR + WhatsApp request tool, the Review Reply Studio, and the operator cockpit for a $0-start local reputation service.",
+  "type": "module",
+  "scripts": {
+    "dev": "node server.js",
+    "start": "node server.js",
+    "check": "node --check server.js",
+    "test": "node --test test/*.test.js"
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}

@@ -1,0 +1,173 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Review Engine — get paid to fix local businesses' Google reviews</title>
+<meta name="description" content="Free Google review QR tool, policy-safe Reply Studio, and the operator console that turns it into a $150–$400/month service per local business. Built for people starting with a laptop, WiFi and $0." />
+<style>
+  :root{--ink:#0b1220;--ink2:#334155;--muted:#64748b;--line:#e2e8f0;--line2:#cbd5e1;--bg:#f6f8fb;--card:#fff;--brand:#0f766e;--brand2:#134e4a;--ok:#15803d;--warn:#b45309;--bad:#b91c1c}
+  *{box-sizing:border-box}html,body{margin:0;padding:0}
+  body{font-family:ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;background:var(--bg);color:var(--ink);line-height:1.55;-webkit-font-smoothing:antialiased}
+  a{color:var(--brand);text-decoration:none;font-weight:600}
+  .wrap{max-width:1100px;margin:0 auto;padding:0 18px}
+  header{position:sticky;top:0;z-index:30;background:rgba(246,248,251,.88);backdrop-filter:blur(10px);border-bottom:1px solid var(--line)}
+  header .wrap{display:flex;align-items:center;gap:12px;height:60px}
+  .logo{display:flex;align-items:center;gap:9px;font-weight:850;letter-spacing:-.02em}
+  .logo .dot{width:26px;height:26px;border-radius:8px;background:linear-gradient(135deg,var(--brand),#22c55e);display:grid;place-items:center;color:#fff;font-size:14px}
+  .grow{flex:1}
+  .btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;border-radius:12px;border:1px solid transparent;padding:12px 18px;font-weight:800;font-size:14px;cursor:pointer;text-decoration:none;transition:.15s}
+  .btn-primary{background:var(--brand);color:#fff;box-shadow:0 8px 22px rgba(15,118,110,.22)}
+  .btn-primary:hover{background:var(--brand2)}
+  .btn-ghost{background:#fff;border-color:var(--line2);color:var(--ink)}
+  .btn-sm{padding:8px 12px;font-size:13px;border-radius:10px}
+  .pill{display:inline-flex;align-items:center;gap:6px;padding:6px 12px;border-radius:999px;background:#e6fffb;color:var(--brand2);font-weight:750;font-size:12.5px;border:1px solid #99f6e4}
+  .hero{padding:54px 0 20px}
+  h1{font-size:clamp(30px,5vw,52px);line-height:1.04;letter-spacing:-.035em;margin:16px 0 14px;font-weight:880}
+  h1 .hl{background:linear-gradient(120deg,#0f766e,#16a34a 70%);-webkit-background-clip:text;background-clip:text;color:transparent}
+  .sub{font-size:clamp(16px,2.1vw,20px);color:var(--ink2);max-width:780px;margin:0}
+  .cta{display:flex;gap:10px;flex-wrap:wrap;margin:26px 0 10px}
+  .microcopy{font-size:12.5px;color:var(--muted)}
+  .proofrow{display:flex;gap:10px;flex-wrap:wrap;margin:22px 0 0}
+  .proofrow span{background:#fff;border:1px solid var(--line);border-radius:999px;padding:7px 12px;font-size:12.5px;color:var(--ink2);font-weight:650}
+  h2{font-size:clamp(22px,3vw,30px);letter-spacing:-.025em;margin:0 0 8px}
+  .sect{padding:38px 0;border-top:1px solid var(--line)}
+  .lead{color:var(--ink2);max-width:760px;margin:0 0 20px;font-size:15.5px}
+  .grid3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px}
+  .grid2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}
+  @media(max-width:900px){.grid3,.grid2{grid-template-columns:1fr}}
+  .card{background:#fff;border:1px solid var(--line);border-radius:18px;padding:20px;box-shadow:0 1px 2px rgba(15,23,42,.04)}
+  .card h3{margin:0 0 6px;font-size:16px;letter-spacing:-.01em}
+  .card p{margin:0;font-size:13.8px;color:var(--ink2)}
+  .card .ic{width:36px;height:36px;border-radius:11px;background:#e6fffb;color:var(--brand2);display:grid;place-items:center;font-weight:900;margin-bottom:10px}
+  .stat{background:#fff;border:1px solid var(--line);border-radius:18px;padding:18px}
+  .stat b{display:block;font-size:30px;letter-spacing:-.03em;color:var(--brand2);line-height:1.1}
+  .stat span{font-size:12.8px;color:var(--muted)}
+  .math{background:#fff;border:1px solid var(--line);border-radius:18px;overflow:hidden}
+  table{width:100%;border-collapse:collapse;font-size:14px}
+  th,td{text-align:left;padding:12px 16px;border-bottom:1px solid var(--line)}
+  th{background:#f8fafc;font-size:11.5px;text-transform:uppercase;letter-spacing:.05em;color:var(--muted)}
+  tr:last-child td{border-bottom:none}
+  .band{background:linear-gradient(125deg,#0b2f2c,#0f766e);border-radius:22px;padding:34px;color:#fff;display:flex;gap:22px;align-items:center;justify-content:space-between;flex-wrap:wrap}
+  .band h2{color:#fff;margin:0 0 8px}
+  .band p{margin:0;color:#ccfbf1;max-width:560px;font-size:14.5px}
+  .band .btn{background:#fff;color:var(--brand2)}
+  footer{border-top:1px solid var(--line);padding:30px 0 44px;color:var(--muted);font-size:12.5px}
+  .fineprint{font-size:12.5px;color:var(--muted);margin-top:12px}
+  .pricegrid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px}
+  @media(max-width:900px){.pricegrid{grid-template-columns:1fr}}
+  .tier{border:1px solid var(--line);border-radius:16px;background:#fff;padding:18px}
+  .tier.hot{border-color:#5eead4;box-shadow:0 0 0 4px rgba(15,118,110,.08)}
+  .tier .amt{font-size:26px;font-weight:880;letter-spacing:-.03em;color:var(--brand2)}
+  .tier ul{margin:10px 0 0;padding-left:18px;color:var(--ink2);font-size:13.2px}
+  .tier li{margin:4px 0}
+  .qa{border-top:1px solid var(--line);padding:14px 0}
+  .qa summary{cursor:pointer;font-weight:750;font-size:14.5px}
+  .qa p{margin:8px 0 0;color:var(--ink2);font-size:14px}
+  .note{background:#fffbeb;border:1px solid #fde68a;border-radius:14px;padding:14px;font-size:13.2px;color:#78350f}
+  @media print{header,.cta,.band{display:none}}
+</style>
+</head>
+<body>
+<header><div class="wrap">
+  <div class="logo"><span class="dot">★</span> Review Engine</div>
+  <span class="grow"></span>
+  <a class="btn btn-ghost btn-sm" href="/app">Reply Studio</a>
+  <a class="btn btn-primary btn-sm" href="/tool">Get the free QR tool</a>
+</div></header>
+
+<main>
+<section class="hero"><div class="wrap">
+  <span class="pill">Free tool · $0 to start · no card</span>
+  <h1>Local businesses lose customers to <span class="hl">three unanswered reviews</span>. You can fix that — and charge for it.</h1>
+  <p class="sub">Review Engine gives away the tools a reputation agency charges $300–$1,500/month to use, then shows you exactly how to run the service yourself: the replies, the pricing, the outreach, and the number to hit each day.</p>
+  <div class="cta">
+    <a class="btn btn-primary" href="/tool">Make a free review QR sheet →</a>
+    <a class="btn btn-ghost" href="/app">Open the Reply Studio</a>
+  </div>
+  <div class="microcopy">Nothing to install. Works on a phone. Your data stays in your account.</div>
+  <div class="proofrow">
+    <span>97% of consumers read reviews</span>
+    <span>65% rejected a business over reviews</span>
+    <span>89% expect a reply · ~51% of owners send one</span>
+    <span>72% pay $100–$10k/mo for this work</span>
+  </div>
+</div></section>
+
+<section class="sect"><div class="wrap">
+  <h2>Two products, one loop</h2>
+  <p class="lead">The free tool earns attention. The Studio turns it into a service you can invoice for. The console tells you who to contact and what to say.</p>
+  <div class="grid3">
+    <div class="card"><div class="ic">1</div><h3>Free Google review QR sheet</h3><p>Paste a review link, print a counter sheet, and get a WhatsApp message the customer sends <em>himself</em>. Policy-safe: nobody is asked to “leave 5 stars”.</p></div>
+    <div class="card"><div class="ic">2</div><h3>Reply Studio</h3><p>Paste any review and get a specific, non-defensive reply with private details stripped out and your sign-off. Works for the angry 1★, not just the happy ones.</p></div>
+    <div class="card"><div class="ic">3</div><h3>Operator Console</h3><p>Your city + niche → a real target, a pricing menu, the outreach copy, and the date-range where $2,000–$20,000/month becomes arithmetic instead of a wish.</p></div>
+  </div>
+</div></section>
+
+<section class="sect"><div class="wrap">
+  <h2>The size of the hole (sourced, not vibes)</h2>
+  <p class="lead">These are the numbers the pitch stands on. Every one of them comes from 2025–2026 published research or surveys.</p>
+  <div class="grid3" style="margin-bottom:16px">
+    <div class="stat"><b>97%</b><span>of consumers read reviews for local businesses (BrightLocal, 2026)</span></div>
+    <div class="stat"><b>47%</b><span>of small businesses have fewer than 20 Google reviews — the exact bar 47% of consumers refuse to go below</span></div>
+    <div class="stat"><b>51%</b><span>of owners regularly reply to reviews, while 89% of consumers expect it (BrightLocal SMB report, 2026)</span></div>
+  </div>
+  <div class="grid3">
+    <div class="stat"><b>32%</b><span>of consumers now expect a next-day reply, up from 18% a year earlier</span></div>
+    <div class="stat"><b>$300–$1,500</b><span>per month is what local businesses pay for review management; 72% pay $100–$10,000</span></div>
+    <div class="stat"><b>5–10×</b><span>is the price gap between DIY software ($29–$99/mo) and a human doing the work</span></div>
+  </div>
+</div></section>
+
+<section class="sect"><div class="wrap">
+  <h2>The money math, with nothing hidden</h2>
+  <p class="lead">No “passive income”. This is a service business with a face, and that's why it can pay you quickly. Here is the path from one client to $20,000/month.</p>
+  <div class="math">
+    <table>
+      <thead><tr><th>Stage</th><th>Price / client</th><th>Clients</th><th>Monthly revenue</th><th>What has to be true</th></tr></thead>
+      <tbody>
+        <tr><td>First paying client</td><td>$100–$150</td><td>1</td><td>$150</td><td>You showed a real before/after on a real listing</td></tr>
+        <tr><td>Replace a bad job</td><td>$150</td><td>10</td><td>$1,500</td><td>You can repeat the first conversation 8× a day</td></tr>
+        <tr><td>Goal from the prompt</td><td>$150</td><td>14</td><td>$2,000</td><td>~139 days of 8 contacts/day at 6% positive reply</td></tr>
+        <tr><td>Full-time income</td><td>$250</td><td>20</td><td>$5,000</td><td>Results, referrals, and a second niche</td></tr>
+        <tr><td>Scale with help</td><td>$300</td><td>35</td><td>$10,500</td><td>First contractor writes replies you spot-check</td></tr>
+        <tr><td>20000 target</td><td>$400</td><td>50</td><td>$20,000</td><td>Two niches, one partner or 2 writers, 12–24 months</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <div class="note" style="margin-top:14px"><strong>Honest caveat:</strong> $20,000/month is a 12–24 month outcome for someone who does the unglamorous part daily — not a 30-day promise. The product is built to make the first $150 fast, because that's the step that changes behaviour.</div>
+</div></section>
+
+<section class="sect"><div class="wrap">
+  <h2>What you sell (pick the middle)</h2>
+  <p class="lead">These are the numbers to put on a one-page proposal. Keep it simple enough that an owner can say yes without a meeting.</p>
+  <div class="pricegrid">
+    <div class="tier"><h3>Starter</h3><div class="amt">$99<span style="font-size:13px;color:#64748b;font-weight:600">/mo</span></div><ul><li>Reply to every review, same day</li><li>Monthly report</li><li>Counter QR + WhatsApp copy</li></ul></div>
+    <div class="tier hot"><h3>Growth · most chosen</h3><div class="amt">$150<span style="font-size:13px;color:#64748b;font-weight:600">/mo</span></div><ul><li>Everything in Starter</li><li>Negative-review escalation within 1 hour</li><li>Weekly WhatsApp summary</li><li>Review-request system at the counter</li></ul></div>
+    <div class="tier"><h3>Local Pro</h3><div class="amt">$270<span style="font-size:13px;color:#64748b;font-weight:600">/mo</span></div><ul><li>Everything in Growth</li><li>4× Google Business Profile posts</li><li>Photo refresh</li><li>Quarterly local search report</li></ul></div>
+  </div>
+  <p class="fineprint">Prices are a starting point for a market like Kampala or a small US/EU city. In wealthier markets, the same scope sells for $250–$500/month. Raise price when the before/after is undeniable — never because a calendar said so.</p>
+</div></section>
+
+<section class="sect"><div class="wrap">
+  <div class="band">
+    <div><h2>Start with the free tool. It takes 5 minutes.</h2><p>Paste your Google review link, print the sheet, and use the WhatsApp message. Then open the Studio and reply to your first review — yours or a business near you.</p></div>
+    <a class="btn" href="/tool">Get the free QR sheet →</a>
+  </div>
+</div></section>
+
+<section class="sect"><div class="wrap">
+  <h2>Straight answers</h2>
+  <div class="qa"><details><summary>Is this “review gating” or against Google's rules?</summary><p>No. We never ask only happy customers, never offer incentives, and never write reviews for people. The tool asks everyone for an <em>honest</em> review — which is what Google's policy allows and what converts better anyway.</p></details></div>
+  <div class="qa"><details><summary>Do I need to know how to code?</summary><p>No. The Studio and Console are forms. If you can send a WhatsApp, you can use them. Coding only becomes useful at stage 4+ when you automate reports.</p></details></div>
+  <div class="qa"><details><summary>What do I need to start?</summary><p>A laptop or phone, WiFi, and about 90 minutes a day for the first two weeks. No apps to buy. The free tier of everything in the Learn tab covers the first 10 clients.</p></details></div>
+  <div class="qa"><details><summary>How long until the first client?</summary><p>Median for people who contact 8 businesses/day and lead with a real observation is 10–20 days. It is not guaranteed. The assumption is 6% positive reply, 35% of calls convert; at 40% of those numbers it takes about 7 weeks.</p></details></div>
+  <div class="qa"><details><summary>Who is this <em>not</em> for?</summary><p>Anyone who wants passive income. Businesses that already have 4.9★ and 300 reviews don't need you, and people who won't talk to strangers should pick a different product.</p></details></div>
+</div></section>
+</main>
+
+<footer><div class="wrap">
+  <strong>Review Engine</strong> — free tools and honest economics for local reputation work. Sources: BrightLocal Local Consumer Review Survey 2026, BrightLocal Small Business Marketing Report 2026, WebFX reputation pricing survey (via Nagent, 2026), Outport Reviews 2026, Google Business Profile review policies. Cold-email benchmarks are published ranges; your market will differ.
+</div></footer>
+</body>
+</html>

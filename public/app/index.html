@@ -1,0 +1,462 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Review Engine — Reply Studio &amp; Operator Console</title>
+<meta name="description" content="Write policy-safe replies to every Google review in seconds. Then run a $0-start local reputation service: pipeline, offers, pricing and a 30-day plan." />
+<style>
+  :root{
+    --ink:#0b1220; --ink2:#334155; --muted:#64748b; --line:#e2e8f0; --line2:#cbd5e1;
+    --bg:#f6f8fb; --card:#fff; --brand:#0f766e; --brand2:#134e4a; --accent:#f59e0b;
+    --ok:#15803d; --okbg:#f0fdf4; --warn:#b45309; --warnbg:#fffbeb; --bad:#b91c1c; --badbg:#fef2f2;
+    --radius:16px;
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0;padding:0}
+  body{font-family:ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;background:var(--bg);color:var(--ink);line-height:1.5;-webkit-font-smoothing:antialiased}
+  button{font:inherit}
+  a{color:var(--brand);text-decoration:none}
+  .wrap{max-width:1180px;margin:0 auto;padding:0 16px}
+  header{position:sticky;top:0;z-index:30;background:rgba(246,248,251,.9);backdrop-filter:blur(10px);border-bottom:1px solid var(--line)}
+  header .wrap{display:flex;align-items:center;gap:10px;height:58px}
+  .logo{display:flex;align-items:center;gap:8px;font-weight:850;letter-spacing:-.02em;font-size:15px}
+  .logo .dot{width:25px;height:25px;border-radius:8px;background:linear-gradient(135deg,var(--brand),#22c55e);display:grid;place-items:center;color:#fff;font-size:13px}
+  nav.tabs{display:flex;gap:4px;background:#eef2f7;padding:4px;border-radius:12px;margin-left:8px;overflow-x:auto;scrollbar-width:none}
+  nav.tabs::-webkit-scrollbar{display:none}
+  nav.tabs button{border:none;background:transparent;padding:7px 12px;border-radius:9px;font-size:13px;font-weight:700;color:var(--ink2);cursor:pointer;white-space:nowrap}
+  nav.tabs button[aria-selected="true"]{background:#fff;color:var(--brand2);box-shadow:0 1px 3px rgba(15,23,42,.1)}
+  .grow{flex:1}
+  .btn{display:inline-flex;align-items:center;justify-content:center;gap:7px;border-radius:11px;border:1px solid transparent;padding:10px 14px;font-weight:750;font-size:13.5px;cursor:pointer;background:#fff;color:var(--ink);transition:.15s}
+  .btn-primary{background:var(--brand);color:#fff}
+  .btn-primary:hover{background:var(--brand2)}
+  .btn-ghost{border-color:var(--line2)}
+  .btn-ghost:hover{border-color:#94a3b8}
+  .btn-sm{padding:7px 10px;font-size:12.5px;border-radius:9px}
+  .btn:disabled{opacity:.5;cursor:not-allowed}
+  main{padding:22px 0 60px}
+  h1{font-size:23px;letter-spacing:-.02em;margin:0 0 4px}
+  h2{font-size:17px;letter-spacing:-.01em;margin:0 0 10px}
+  h3{font-size:14px;margin:0 0 6px}
+  p.lede{color:var(--ink2);margin:0 0 18px;font-size:14px;max-width:760px}
+  .panel{background:var(--card);border:1px solid var(--line);border-radius:var(--radius);box-shadow:0 1px 2px rgba(15,23,42,.04)}
+  .panel .pad{padding:18px}
+  .grid2{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:16px}
+  .grid3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px}
+  @media(max-width:920px){.grid2,.grid3{grid-template-columns:1fr}}
+  label{display:block;font-size:11.5px;font-weight:800;text-transform:uppercase;letter-spacing:.05em;color:var(--muted);margin:12px 0 5px}
+  input,select,textarea{width:100%;padding:10px 12px;border-radius:10px;border:1px solid var(--line2);font:inherit;font-size:14px;color:var(--ink);background:#fff;outline:none}
+  textarea{min-height:96px;resize:vertical}
+  input:focus,select:focus,textarea:focus{border-color:var(--brand);box-shadow:0 0 0 3px rgba(15,118,110,.13)}
+  .row2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+  .row3{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
+  @media(max-width:620px){.row2,.row3{grid-template-columns:1fr}}
+  .chip{display:inline-flex;align-items:center;gap:5px;padding:4px 9px;border-radius:999px;font-size:11.5px;font-weight:750;border:1px solid var(--line)}
+  .chip.pos{background:var(--okbg);color:var(--ok);border-color:#bbf7d0}
+  .chip.neu{background:#eff6ff;color:#1d4ed8;border-color:#bfdbfe}
+  .chip.neg{background:var(--badbg);color:var(--bad);border-color:#fecaca}
+  .chip.warn{background:var(--warnbg);color:var(--warn);border-color:#fde68a}
+  .chip.dim{background:#f1f5f9;color:var(--ink2)}
+  .stars{color:#f59e0b;letter-spacing:1px}
+  .review-input{display:grid;gap:0}
+  .meter{height:6px;border-radius:99px;background:#e2e8f0;overflow:hidden;margin-top:6px}
+  .meter>i{display:block;height:100%;background:var(--brand);transition:width .3s}
+  .reply-out{background:#f8fafc;border:1px solid var(--line);border-radius:12px;padding:14px;font-size:14px;color:var(--ink);white-space:pre-wrap;min-height:70px}
+  .notice{border-radius:12px;padding:10px 12px;font-size:12.8px;margin-top:10px;border:1px solid}
+  .notice.warn{background:var(--warnbg);border-color:#fde68a;color:#92400e}
+  .notice.bad{background:var(--badbg);border-color:#fecaca;color:#991b1b}
+  .notice.ok{background:var(--okbg);border-color:#bbf7d0;color:#166534}
+  .kv{display:flex;justify-content:space-between;gap:10px;font-size:13px;padding:6px 0;border-bottom:1px dashed var(--line)}
+  .kv:last-child{border-bottom:none}
+  .kv b{font-variant-numeric:tabular-nums}
+  .tile{background:#fff;border:1px solid var(--line);border-radius:14px;padding:14px}
+  .tile b.big{display:block;font-size:24px;letter-spacing:-.02em;color:var(--brand2);font-variant-numeric:tabular-nums}
+  .tile span{font-size:12px;color:var(--muted)}
+  .steps{counter-reset:s;display:grid;gap:10px}
+  .step{display:grid;grid-template-columns:34px 1fr;gap:12px;align-items:start;background:#fff;border:1px solid var(--line);border-radius:14px;padding:13px 14px}
+  .step:before{counter-increment:s;content:counter(s);width:28px;height:28px;border-radius:9px;background:#e6fffb;color:var(--brand2);display:grid;place-items:center;font-weight:800;font-size:13px}
+  .step h4{margin:0 0 3px;font-size:14px}
+  .step p{margin:0;font-size:13px;color:var(--ink2)}
+  .step .t{font-size:11.5px;color:var(--muted);font-weight:700;margin-top:4px}
+  .tabs-inline{display:flex;gap:4px;flex-wrap:wrap;margin-bottom:10px}
+  .tabs-inline button{border:1px solid var(--line);background:#fff;border-radius:9px;padding:6px 10px;font-size:12.5px;font-weight:700;cursor:pointer;color:var(--ink2)}
+  .tabs-inline button[aria-selected="true"]{background:var(--brand);border-color:var(--brand);color:#fff}
+  .copybox{position:relative;background:#0b1220;color:#e2e8f0;border-radius:12px;padding:14px;font-size:12.5px;white-space:pre-wrap;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;line-height:1.6}
+  .copybox .copy{position:absolute;top:8px;right:8px}
+  .copybox .copy.btn{background:#1e293b;color:#e2e8f0;border-color:#334155}
+  .muted{color:var(--muted)}
+  .tiny{font-size:12px}
+  .divider{height:1px;background:var(--line);margin:16px 0}
+  details summary{cursor:pointer;font-weight:750;font-size:13.5px}
+  table{width:100%;border-collapse:collapse;font-size:13px}
+  th,td{text-align:left;padding:8px 6px;border-bottom:1px solid var(--line)}
+  th{font-size:11px;text-transform:uppercase;letter-spacing:.05em;color:var(--muted)}
+  .price-tier{border:1px solid var(--line);border-radius:14px;padding:14px;background:#fff}
+  .price-tier.hot{border-color:#99f6e4;box-shadow:0 0 0 3px rgba(15,118,110,.08)}
+  .price-tier .amt{font-size:22px;font-weight:850;letter-spacing:-.02em;color:var(--brand2)}
+  .price-tier ul{margin:8px 0 0;padding-left:18px;font-size:12.5px;color:var(--ink2)}
+  .price-tier li{margin:3px 0}
+  .progress{background:#e2e8f0;border-radius:99px;height:9px;overflow:hidden}
+  .progress>i{display:block;height:100%;background:linear-gradient(90deg,var(--brand),#22c55e)}
+  .badge{position:relative;display:inline-block}
+  .badge .n{position:absolute;top:-6px;right:-8px;background:var(--bad);color:#fff;font-size:10px;font-weight:800;border-radius:99px;padding:1px 5px}
+  .toast{position:fixed;left:50%;bottom:22px;transform:translateX(-50%) translateY(20px);background:#0b1220;color:#fff;padding:10px 16px;border-radius:11px;font-size:13px;font-weight:600;opacity:0;pointer-events:none;transition:.2s;z-index:100}
+  .toast.show{opacity:1;transform:translateX(-50%) translateY(0)}
+  .authed{display:none}
+  .authcard{max-width:420px}
+  .offline{display:none;background:#fffbeb;border:1px solid #fde68a;color:#92400e;padding:8px 12px;border-radius:10px;font-size:12.5px;margin-bottom:12px}
+  body[data-offline="1"] .offline{display:block}
+  .checklist{list-style:none;margin:0;padding:0;display:grid;gap:8px}
+  .checklist li{display:flex;gap:10px;align-items:flex-start;font-size:13.5px;color:var(--ink2)}
+  .checklist input[type=checkbox]{width:18px;height:18px;margin:1px 0 0;accent-color:var(--brand);flex:0 0 auto}
+  .bar{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+  .section-head{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:0 0 12px}
+  .section-head h2{margin:0}
+  .sticky-note{background:#fffbeb;border:1px solid #fde68a;border-radius:12px;padding:12px;font-size:12.8px;color:#78350f}
+  @media print{header,nav.tabs,.no-print{display:none!important}body{background:#fff}.panel{box-shadow:none}}
+</style>
+</head>
+<body data-offline="0">
+
+<header>
+  <div class="wrap">
+    <div class="logo"><span class="dot">★</span> Review Engine</div>
+    <nav class="tabs" role="tablist">
+      <button role="tab" data-tab="studio" aria-selected="true">Reply Studio</button>
+      <button role="tab" data-tab="operator" aria-selected="false">Operator Console</button>
+      <button role="tab" data-tab="learn" aria-selected="false">Learn &amp; Monetize</button>
+    </nav>
+    <span class="grow"></span>
+    <a class="btn btn-ghost btn-sm no-print" href="/">Home</a>
+    <a class="btn btn-ghost btn-sm no-print" href="/tool">Free QR tool</a>
+    <button class="btn btn-ghost btn-sm no-print" id="authBtn">Sign in</button>
+  </div>
+</header>
+
+<main class="wrap">
+  <div class="offline" id="offlineNote">You're offline — drafts still work in this tab, but saving and short links need a connection.</div>
+
+  <!-- ============================ REPLY STUDIO ============================ -->
+  <section id="tab-studio">
+    <h1>Reply Studio</h1>
+    <p class="lede">Paste a real review. Get a reply that is specific, policy-safe, and keeps private details out of public. The same rules apply to every business type — clinics, salons, garages, schools.</p>
+
+    <div class="grid2">
+      <div class="panel">
+        <div class="pad">
+          <div class="section-head"><h2 style="font-size:15px">1. The review</h2><span class="grow"></span><span class="chip dim" id="classifyChip">waiting…</span></div>
+
+          <div class="row2">
+            <div>
+              <label for="rRating">Star rating</label>
+              <select id="rRating">
+                <option value="5">5 stars</option><option value="4">4 stars</option><option value="3">3 stars</option>
+                <option value="2">2 stars</option><option value="1">1 star</option>
+              </select>
+            </div>
+            <div>
+              <label for="rAuthor">Reviewer name</label>
+              <input id="rAuthor" placeholder="e.g. Sarah M." autocomplete="off" />
+            </div>
+          </div>
+
+          <label for="rText">What they wrote</label>
+          <textarea id="rText" placeholder="Paste the review text here. The more specific it is, the better the draft."></textarea>
+          <div class="bar" style="margin-top:8px">
+            <button class="btn btn-ghost btn-sm" data-sample="angry">Try: angry 1★</button>
+            <button class="btn btn-ghost btn-sm" data-sample="happy">Try: great 5★</button>
+            <button class="btn btn-ghost btn-sm" data-sample="mixed">Try: mixed 3★</button>
+          </div>
+
+          <div class="divider"></div>
+
+          <div class="section-head"><h2 style="font-size:15px">2. Your business</h2></div>
+          <div class="row3">
+            <div><label for="oBusiness">Business name</label><input id="oBusiness" placeholder="Nakato Dental" /></div>
+            <div><label for="oTone">Tone</label>
+              <select id="oTone"><option value="warm">Warm</option><option value="formal">Formal</option><option value="plain">Plain</option></select>
+            </div>
+            <div><label for="oSign">Sign-off name</label><input id="oSign" placeholder="Dr. Nakato" /></div>
+          </div>
+          <div class="row2">
+            <div><label for="oContact">Private channel (email/phone)</label><input id="oContact" placeholder="hello@nakato.co — blank = safe placeholder" /></div>
+            <div><label for="oType">Business type</label>
+              <select id="oType">
+                <option value="other">Other</option><option value="clinic">Clinic / dental</option><option value="salon">Salon / spa</option>
+                <option value="restaurant">Restaurant</option><option value="garage">Garage / repairs</option><option value="retail">Retail</option>
+                <option value="professional">Lawyer / accountant</option><option value="school">School</option><option value="hotel">Hotel</option>
+              </select>
+            </div>
+          </div>
+
+          <div class="bar" style="margin-top:14px">
+            <button class="btn btn-primary" id="draftBtn">Draft reply</button>
+            <button class="btn btn-ghost" id="copyReply">Copy</button>
+            <button class="btn btn-ghost" id="aiToggle">Add AI edit</button>
+          </div>
+
+          <div id="aiBox" style="display:none;margin-top:12px">
+            <div class="notice warn" style="margin-top:0">Optional. Works with Supabase (free) or any OpenAI-compatible endpoint you configure. Leave blank and the built-in rules still give you a policy-safe draft — you edit the last 10%.</div>
+            <label for="aiEndpoint">Endpoint (e.g. https://api.openai.com/v1/chat/completions or https://your-project.supabase.co/functions/v1/ai)</label>
+            <input id="aiEndpoint" placeholder="https://…/v1/chat/completions" />
+            <label for="aiKey">API key (stored only in this browser)</label>
+            <input id="aiKey" type="password" placeholder="sk-… (optional)" autocomplete="off" />
+          </div>
+        </div>
+      </div>
+
+      <div>
+        <div class="panel">
+          <div class="pad">
+            <div class="section-head"><h2 style="font-size:15px">Your reply</h2><span class="grow"></span><span class="chip dim" id="wcChip">0 words</span></div>
+            <div class="reply-out" id="replyOut">Your reply will appear here. Standard: acknowledge the person, name the thing they mentioned, say what happens next, sign off. Never argue, never repeat private details.</div>
+            <div id="warnings"></div>
+            <div class="divider"></div>
+            <h3>Edit it like a human</h3>
+            <p class="tiny muted" style="margin:0 0 6px">Swap one phrase for something only your team would say. That one sentence is what stops the reply reading like a template.</p>
+            <textarea id="replyEdit" placeholder="Edit the draft here before pasting into Google."></textarea>
+            <div class="bar" style="margin-top:8px">
+              <button class="btn btn-ghost btn-sm" id="useEdit">Use edited text</button>
+              <button class="btn btn-ghost btn-sm" id="copyEdit">Copy edited</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="panel" style="margin-top:16px">
+          <div class="pad">
+            <h3>Policy check (Google Business Profile)</h3>
+            <div class="tiny muted" style="margin-bottom:8px">These are the five rules that get profiles filtered or suspended. The Studio flags them in your request language and replies.</div>
+            <div id="policyList"></div>
+            <div class="divider"></div>
+            <h3>Is this review removable?</h3>
+            <div class="tiny muted" style="margin-bottom:6px">Flag it only if it breaks policy. Then use <a href="https://support.google.com/business/troubleshooter/9680087" target="_blank" rel="noopener">Google's review troubleshooter</a>. Typical valid reasons:</div>
+            <ul class="tiny" style="margin:0;padding-left:18px;color:var(--ink2)">
+              <li>Spam, ads, or a link to another business</li>
+              <li>Off-topic: a rant about politics, not your business</li>
+              <li>Conflict of interest: a competitor, ex-employee, or the same person posting repeatedly</li>
+              <li>Harassment, hate speech, or personal info</li>
+            </ul>
+            <div class="notice warn">If it doesn't break a rule, don't chase removal. Reply well and bury it with new honest reviews — that is what actually works.</div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============================ OPERATOR CONSOLE ============================ -->
+  <section id="tab-operator" style="display:none">
+    <h1>Operator Console</h1>
+    <p class="lede">This is the business. It turns “I can reply to reviews” into a service with a pipeline, a price, and a daily number to hit. Fill it in once per niche and city.</p>
+
+    <div class="panel"><div class="pad">
+      <div class="row3">
+        <div><label for="pCity">Your city</label><input id="pCity" placeholder="Kampala" /></div>
+        <div><label for="pNiche">Niche</label><input id="pNiche" placeholder="dental clinics" /></div>
+        <div><label for="pPerDay">Contacts per day</label><input id="pPerDay" type="number" min="3" max="30" value="8" /></div>
+      </div>
+      <div class="row3">
+        <div><label for="pPrice">Monthly price per client ($)</label><input id="pPrice" type="number" min="20" max="1000" value="150" /></div>
+        <div><label for="pGoal">Monthly revenue goal ($)</label><input id="pGoal" type="number" min="500" max="20000" value="2000" /></div>
+        <div><label for="pName">Your name</label><input id="pName" placeholder="Your name" /></div>
+      </div>
+      <label for="pPhone">Your phone / WhatsApp</label><input id="pPhone" placeholder="+256 …" />
+      <div class="bar" style="margin-top:14px">
+        <button class="btn btn-primary" id="planBtn">Build my plan</button>
+        <button class="btn btn-ghost" id="savePlan" disabled>Save to account</button>
+        <button class="btn btn-ghost" id="printPlan">Print / PDF</button>
+      </div>
+      <div id="planSavedNote" class="notice ok" style="display:none">Saved. You can come back to it from the account menu.</div>
+    </div></div>
+
+    <div id="planOut" style="display:none;margin-top:18px">
+      <div class="grid3" style="margin-bottom:16px">
+        <div class="tile"><b class="big" id="kpiClients">—</b><span>clients needed for your goal</span></div>
+        <div class="tile"><b class="big" id="kpiDays">—</b><span>realistic days of outreach</span></div>
+        <div class="tile"><b class="big" id="kpiRev">—</b><span>revenue at your price × clients</span></div>
+      </div>
+
+      <div class="grid2">
+        <div class="panel"><div class="pad">
+          <h2>First 5 steps</h2>
+          <div class="steps" id="planSteps"></div>
+        </div></div>
+        <div class="panel"><div class="pad">
+          <h2>Your pricing menu</h2>
+          <p class="tiny muted" style="margin:0 0 10px">Sell the middle one. The cheap tier exists so the middle feels obvious.</p>
+          <div class="grid3" id="planPricing" style="grid-template-columns:1fr"></div>
+        </div></div>
+      </div>
+
+      <div class="panel" style="margin-top:16px"><div class="pad">
+        <h2>Copy-paste outreach</h2>
+        <div class="tabs-inline" role="tablist">
+          <button data-msg="email" aria-selected="true">Cold email</button>
+          <button data-msg="wa" aria-selected="false">WhatsApp follow-up</button>
+          <button data-msg="qr" aria-selected="false">Counter QR copy</button>
+        </div>
+        <div class="copybox" id="msgOut"></div>
+        <div class="tiny muted" style="margin-top:8px">Replace anything in {{braces}} with the business's actual detail. The observation in the first line is the whole pitch — never skip it.</div>
+      </div></div>
+
+      <div class="panel" style="margin-top:16px"><div class="pad">
+        <h2>Path to $20k/month</h2>
+        <table>
+          <thead><tr><th>Month</th><th>Price / client</th><th>Clients</th><th>Revenue</th><th>What changed</th></tr></thead>
+          <tbody id="planMilestones"></tbody>
+        </table>
+        <p class="tiny muted" style="margin:10px 0 0">The arithmetic is simple: $20,000 ÷ $400 = 50 clients at $400. At $800 = 25 clients. You don't need more cleverness; you need a repeatable way to find 25–50 businesses that trust you.</p>
+      </div></div>
+
+      <div class="panel" style="margin-top:16px"><div class="pad">
+        <h2>Weekly scoreboard</h2>
+        <div class="row3">
+          <div><label for="sbContacted">Businesses contacted</label><input id="sbContacted" type="number" min="0" value="0" /></div>
+          <div><label for="sbReplied">Replied</label><input id="sbReplied" type="number" min="0" value="0" /></div>
+          <div><label for="sbClients">Paying clients</label><input id="sbClients" type="number" min="0" value="0" /></div>
+        </div>
+        <div class="bar" style="margin-top:12px"><button class="btn btn-ghost btn-sm" id="sbReset">Reset</button></div>
+        <div class="divider"></div>
+        <div style="display:flex;gap:10px;align-items:center"><div class="progress" style="flex:1"><i id="sbBar" style="width:0"></i></div><b id="sbPct" class="tiny">0%</b></div>
+        <div class="kv" style="margin-top:10px"><span>Reply rate</span><b id="sbReplyRate">—</b></div>
+        <div class="kv"><span>Contact → client rate</span><b id="sbConvRate">—</b></div>
+        <div class="kv"><span>Doing this 3× what you do now</span><b id="sbNext">—</b></div>
+        <p class="sticky-note" style="margin-top:12px">If reply rate is below 5%, don't send more emails — fix the first sentence. It should name something true about their listing that they can check in 10 seconds.</p>
+      </div></div>
+    </div>
+  </section>
+
+  <!-- ============================ LEARN & MONETIZE ============================ -->
+  <section id="tab-learn" style="display:none">
+    <h1>Learn &amp; Monetize</h1>
+    <p class="lede">The honest version. What the market pays, what the evidence says, what makes people fail, and the exact order to do things in when you have a laptop, WiFi and zero cash. The full written playbook and outreach scripts live in <code>docs/PLAYBOOK.md</code> and <code>docs/OUTREACH.md</code> in the repository.</p>
+
+    <div class="panel"><div class="pad">
+      <h2>Start here: the 14-day path to your first paying client</h2>
+      <div class="steps">
+        <div class="step"><div><h4>Days 1–2 — become the expert on one problem</h4><p>Read <a href="https://support.google.com/business/answer/7091" target="_blank" rel="noopener">Google's review policies</a> and <a href="https://support.google.com/business/answer/3474122" target="_blank" rel="noopener">tips to get more reviews</a>. Then open the Reply Studio and write 20 replies to fake-but-realistic reviews. Reading is not learning; 20 reps is.</p><div class="t">~4 hours</div></div></div>
+        <div class="step"><div><h4>Days 3–4 — build proof for 5 real businesses near you</h4><p>Find 5 businesses with unanswered 1–2★ reviews on Google Maps. Draft replies (don't send). Screenshot before/after. This is your portfolio — it costs $0 and it's the only thing that beats a pitch.</p><div class="t">~3 hours</div></div></div>
+        <div class="step"><div><h4>Days 5–9 — 8 contacts a day, in person or by WhatsApp</h4><p>Not a blast. 8 businesses, each with a specific observation ("your 1-star from 3 June still has no reply"). At a realistic 6% positive reply that's ~2 conversations per week. Assume this, and you won't quit at day 6.</p><div class="t">~1 hour/day</div></div></div>
+        <div class="step"><div><h4>Days 10–12 — the free 7-day trial becomes the offer</h4><p>You do the replies free for a week, then present before/after and ask for month 1. One client at $150 is not the win — the <em>conversation you can repeat</em> is the win.</p><div class="t">~2 hours</div></div></div>
+        <div class="step"><div><h4>Days 13–14 — write down what worked, then double it</h4><p>Which sentence got replies? Which niche said yes? Repeat only that. Most beginners restart from scratch every week and never compound.</p><div class="t">~1 hour</div></div></div>
+      </div>
+      <div class="notice warn" style="margin-top:12px">Reality check: not everyone who starts this makes $20k/month. The ones who do treat it as 90 days of uncomfortable outreach, not a weekend side project. Your first $150 client is worth more than any course.</div>
+    </div></div>
+
+    <div class="grid3" style="margin-top:16px">
+      <div class="panel"><div class="pad">
+        <h2>What the market actually pays</h2>
+        <ul class="tiny" style="padding-left:18px;color:var(--ink2);margin:0">
+          <li>72% of businesses pay $100–$10,000/mo for reputation work (WebFX survey of 250+ businesses, via Nagent 2026).</li>
+          <li>Local single-site businesses commonly pay $300–$1,500/mo for review management (Outport Reviews 2026).</li>
+          <li>BrightLocal's tools: $65/mo for monitoring. Agencies charge 5–10× software because someone does the work.</li>
+          <li>Automated review software is $29–$99/mo. You're not selling software — you're selling the 2 hours nobody on their team has.</li>
+        </ul>
+      </div></div>
+      <div class="panel"><div class="pad">
+        <h2>The demand, in numbers</h2>
+        <ul class="tiny" style="padding-left:18px;color:var(--ink2);margin:0">
+          <li>97% of consumers read reviews for local businesses (BrightLocal 2026).</li>
+          <li>65% of consumers who rejected a business did so for a review-related reason.</li>
+          <li>47% of small businesses have fewer than 20 Google reviews.</li>
+          <li>89% of consumers expect owners to respond, but only ~51% of owners do.</li>
+          <li>32% of consumers now expect a next-day reply (up from 18% a year earlier).</li>
+        </ul>
+      </div></div>
+      <div class="panel"><div class="pad">
+        <h2>Why most people fail</h2>
+        <ul class="tiny" style="padding-left:18px;color:var(--ink2);margin:0">
+          <li>They sell "review management" (a category) instead of fixing one visible problem (a specific unanswered 1-star).</li>
+          <li>They buy tools first, talk to customers never.</li>
+          <li>They promise review removal, get burned, and quit.</li>
+          <li>They price at $30/mo to "get started" and can never climb out of it.</li>
+          <li>They send 500 spam messages from a brand-new email. Positive reply rate there is ~0.1–0.3%; owner-led, hyper-specific outreach is 1–6%+. The difference is 20×, and it's all in the first sentence.</li>
+        </ul>
+      </div></div>
+    </div>
+
+    <div class="panel" style="margin-top:16px"><div class="pad">
+      <h2>The $0 stack (what to use before you spend anything)</h2>
+      <div class="grid2">
+        <div>
+          <div class="kv"><span>Google Business Profile + Maps</span><b>free</b></div>
+          <div class="kv"><span>This app (QR + WhatsApp + Reply Studio)</span><b>free</b></div>
+          <div class="kv"><span>Google Sheets (scoreboard, pipeline)</span><b>free</b></div>
+          <div class="kv"><span>Google Docs (proposal = 1 page, before/after screenshots)</span><b>free</b></div>
+          <div class="kv"><span>Canva free (PDF report)</span><b>free</b></div>
+          <div class="kv"><span>WhatsApp Business (catalog + quick replies)</span><b>free</b></div>
+          <div class="kv"><span>Supabase free tier (accounts + saved plans)</span><b>free</b></div>
+          <div class="kv"><span>Vercel Hobby (hosting this app)</span><b>free</b></div>
+        </div>
+        <div>
+          <div class="kv"><span>Domain (optional, for trust)</span><b>~$12/yr</b></div>
+          <div class="kv"><span>Paid email finder (only after 10 clients)</span><b>~$30/mo</b></div>
+          <div class="kv"><span>Paid AI (only if you're slow, not before)</span><b>~$10/mo</b></div>
+          <div class="sticky-note" style="margin-top:10px">Rule: spend only from a client's first payment. Until then, your only investment is hours.</div>
+        </div>
+      </div>
+    </div></div>
+
+    <div class="panel" style="margin-top:16px"><div class="pad">
+      <h2>Skills worth building (in this order)</h2>
+      <div class="grid2">
+        <div>
+          <div class="kv"><span>1. Writing a specific, non-defensive reply</span><b>week 1</b></div>
+          <div class="kv"><span>2. Reading a Google listing for real pain</span><b>week 1</b></div>
+          <div class="kv"><span>3. Asking for money without discounting</span><b>week 2</b></div>
+          <div class="kv"><span>4. Creating repeatable before/after proof</span><b>week 3</b></div>
+          <div class="kv"><span>5. Simple automation (Sheets + this app)</span><b>week 4</b></div>
+        </div>
+        <div>
+          <div class="kv"><span>6. Onboarding without chaos (one form, one promise)</span><b>month 2</b></div>
+          <div class="kv"><span>7. Raising prices with evidence</span><b>month 3</b></div>
+          <div class="kv"><span>8. Hiring your first reply-writer</span><b>month 4+</b></div>
+          <div class="kv"><span>9. Packaging the thing you now do well</span><b>month 6+</b></div>
+          <div class="sticky-note" style="margin-top:10px">Skill #1 is the one that compounds into every future job: explaining something clearly to a stranger. Everything here is a vehicle for that.</div>
+        </div>
+      </div>
+    </div></div>
+
+    <div class="panel" style="margin-top:16px"><div class="pad">
+      <h2>Ethics &amp; legality (protect your income)</h2>
+      <ul class="tiny" style="padding-left:18px;color:var(--ink2);margin:0">
+        <li>Never write fake reviews, never buy them, never offer gifts for them. Google filters them and suspends profiles — including your client's.</li>
+        <li>Never guarantee removal of a review.</li>
+        <li>If a client asks you to do those things, decline in writing. It's their profile, but your reputation pays the fine.</li>
+        <li>Keep private details out of replies — a stray health or payment detail can create real liability for your client.</li>
+        <li>In Uganda and most countries, a simple written agreement (scope, price, payment date, notice period) is enough to start. No contract, no invoice trail = no enforceability.</li>
+      </ul>
+    </div></div>
+
+    <div class="panel" style="margin-top:16px"><div class="pad">
+      <h2>Get the starter kit</h2>
+      <p class="tiny muted" style="margin:0 0 8px">One email: the outreach templates, the 1-page proposal, and the weekly scoreboard. No newsletter unless you ask.</p>
+      <form id="leadForm" class="grid2" style="align-items:end">
+        <div><label for="lEmail">Email</label><input id="lEmail" type="email" placeholder="you@example.com" required /></div>
+        <div><label for="lPhone">WhatsApp (optional)</label><input id="lPhone" placeholder="+256 …" /></div>
+        <div><label for="lBiz">Your business (optional)</label><input id="lBiz" placeholder="e.g. Nakato Dental" /></div>
+        <div><button class="btn btn-primary" type="submit" style="width:100%">Send me the kit</button></div>
+      </form>
+      <div id="leadNote" class="notice ok" style="display:none">Saved. Check your inbox.</div>
+    </div></div>
+  </section>
+</main>
+
+<!-- Auth modal -->
+<div id="authModal" style="display:none;position:fixed;inset:0;background:rgba(11,18,32,.55);z-index:80;padding:20px;overflow:auto">
+  <div class="panel authcard" style="margin:8vh auto 0">
+    <div class="pad">
+      <div class="bar"><h2 style="margin:0">Sign in</h2><span class="grow"></span><button class="btn btn-ghost btn-sm" id="closeAuth">Close</button></div>
+      <p class="tiny muted" style="margin:6px 0 0">Optional. Lets you save plans. Supabase sends a magic link — no password to remember.</p>
+      <label for="aEmail">Email</label><input id="aEmail" type="email" placeholder="you@example.com" />
+      <div class="bar" style="margin-top:12px"><button class="btn btn-primary" id="magicBtn">Send magic link</button><button class="btn btn-ghost" id="signOutBtn" style="display:none">Sign out</button></div>
+      <div id="authMsg" class="notice ok" style="display:none"></div>
+      <div id="authWarn" class="notice warn" style="display:none">Auth isn't configured yet. Set SUPABASE_URL and SUPABASE_ANON_KEY (see docs/SETUP.md). Everything else works without it.</div>
+    </div>
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script type="module" src="/app/app.js"></script>
+</body>
+</html>
