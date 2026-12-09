@@ -64,7 +64,18 @@ In `/app` → Reply Studio → **Add AI edit**, paste any OpenAI-compatible chat
 
 Do not put a paid AI key in server env until you have paying clients — the free path is good enough to close the first few.
 
-## 7. Operations checklist
+## 7. Sending the starter kit (do this by hand)
+
+Leads are stored, not emailed — there is no mail server in this app on purpose (free tier, no spam risk). Once a day:
+
+1. Supabase → Table editor → `leads` (or `re_leads`) → export CSV.
+2. Send a real email from your own address. Subject: `The kit — [their business]`.
+3. Attach or link `docs/OUTREACH.md`, `docs/PLAYBOOK.md`, and their generated plan from the Operator Console.
+4. Reply to whatever they say within a day. That reply is the actual product demo.
+
+If you prefer automation later, add a Resend/Postmark key and a `/api/kit` route — but not before your first 10 clients.
+
+## 8. Operations checklist
 
 - [ ] `/api/health` says `storage: supabase`
 - [ ] Submit a test lead on `/app#learn` and see it in Supabase `leads`

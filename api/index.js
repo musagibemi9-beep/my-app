@@ -85,7 +85,7 @@ export default async function handler(req, res) {
         source: String(body.source || "unknown").slice(0, 40),
         business: String(body.business || "").slice(0, 120),
       });
-      return json(res, 201, { ok: true, id: row.id, message: "Saved. Check your inbox for the starter kit." });
+      return json(res, 201, { ok: true, id: row.id, message: "Saved. The starter kit is sent by hand, so expect a real email (not an autoresponder) within a day." });
     }
 
     if (path === "/api/reply" && req.method === "POST") {
