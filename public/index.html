@@ -65,12 +65,20 @@
   .qa summary{cursor:pointer;font-weight:750;font-size:14.5px}
   .qa p{margin:8px 0 0;color:var(--ink2);font-size:14px}
   .note{background:#fffbeb;border:1px solid #fde68a;border-radius:14px;padding:14px;font-size:13.2px;color:#78350f}
+  @media (max-width:520px){
+    header .wrap{height:auto;padding:9px 0;gap:8px;flex-wrap:nowrap}
+    .logo{font-size:14px;white-space:nowrap}
+    .logo .dot{width:22px;height:22px;font-size:12px}
+    .btn-sm{padding:7px 9px;font-size:11.5px;border-radius:9px}
+    .hero{padding:30px 0 10px}
+  }
+  @media (max-width:380px){ .logo span:not(.dot){max-width:74px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap} }
   @media print{header,.cta,.band{display:none}}
 </style>
 </head>
 <body>
 <header><div class="wrap">
-  <div class="logo"><span class="dot">★</span> Review Engine</div>
+  <div class="logo"><span class="dot">★</span> <span>Review Engine</span></div>
   <span class="grow"></span>
   <a class="btn btn-ghost btn-sm" href="/app">Reply Studio</a>
   <a class="btn btn-primary btn-sm" href="/tool">Get the free QR tool</a>
@@ -85,7 +93,7 @@
     <a class="btn btn-primary" href="/tool">Make a free review QR sheet →</a>
     <a class="btn btn-ghost" href="/app">Open the Reply Studio</a>
   </div>
-  <div class="microcopy">Nothing to install. Works on a phone. Your data stays in your account.</div>
+  <div class="microcopy">Nothing to install. Works on a phone. No account required to start.</div>
   <div class="proofrow">
     <span>97% of consumers read reviews</span>
     <span>65% rejected a business over reviews</span>

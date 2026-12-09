@@ -303,10 +303,10 @@ ${input.phone || "{{your phone / WhatsApp}}"}`;
 
   const milestones = [];
   const tiers = [
-    { m: 1, price: avgPrice, label: "first paying client" },
-    { m: 3, price: avgPrice * 1.4, label: "raise prices + referrals start" },
-    { m: 6, price: avgPrice * 1.8, label: "proven results, add Google posts" },
-    { m: 12, price: avgPrice * 2.2, label: "hire first contractor for replies" },
+    { m: 1, price: avgPrice, label: "offer proven once; start repeating it" },
+    { m: 3, price: avgPrice * 1.4, label: "price rises on visible results; referrals begin" },
+    { m: 6, price: avgPrice * 1.8, label: "add GBP posts to justify the higher tier" },
+    { m: 12, price: avgPrice * 2.2, label: "first reply-writer hired; capacity stops limiting you" },
   ];
   for (const t of tiers) {
     const clients = Math.ceil(goal / t.price);

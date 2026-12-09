@@ -2,6 +2,8 @@
 
 This repository contains the **Review Engine** — a complete, $0-start local reputation business in a box — plus the original ARSTARCOM Android client it grew next to.
 
+> **Want to see it first?** [`docs/WALKTHROUGH.md`](docs/WALKTHROUGH.md) has real screenshots of every screen and explains exactly what each one does. No reading required.
+>
 > **Start here if you're the operator:** open [`docs/PLAYBOOK.md`](docs/PLAYBOOK.md). It is the 30-day plan, the pricing, the outreach scripts, and the honest math from $0 to $20,000/month.
 
 ---

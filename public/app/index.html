@@ -113,6 +113,22 @@
   .section-head{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:0 0 12px}
   .section-head h2{margin:0}
   .sticky-note{background:#fffbeb;border:1px solid #fde68a;border-radius:12px;padding:12px;font-size:12.8px;color:#78350f}
+  @media (max-width:760px){
+    header .wrap{height:auto;padding:8px 0 6px;flex-wrap:wrap;row-gap:6px}
+    .logo{font-size:14px;order:1}
+    .logo .dot{width:22px;height:22px;font-size:12px}
+    header .wrap .grow{order:2}
+    header .wrap .btn.no-print{order:3;padding:6px 9px;font-size:11.5px;border-radius:9px}
+    nav.tabs{order:4;width:100%;margin:0;flex-wrap:nowrap;overflow-x:auto;-webkit-overflow-scrolling:touch}
+    nav.tabs button{flex:0 0 auto;padding:7px 11px;font-size:12.5px}
+    main{padding:16px 0 50px}
+    h1{font-size:20px}
+    p.lede{font-size:13.5px}
+    .panel .pad{padding:14px}
+  }
+  @media (max-width:420px){
+    header .wrap .btn.no-print:first-of-type{display:none} /* hide "Home" first, keep "Free QR tool" */
+  }
   @media print{header,nav.tabs,.no-print{display:none!important}body{background:#fff}.panel{box-shadow:none}}
 </style>
 </head>
@@ -301,7 +317,7 @@
       <div class="panel" style="margin-top:16px"><div class="pad">
         <h2>Path to $20k/month</h2>
         <table>
-          <thead><tr><th>Month</th><th>Price / client</th><th>Clients</th><th>Revenue</th><th>What changed</th></tr></thead>
+          <thead><tr><th>Month</th><th>Price / client</th><th>Clients for goal</th><th>Revenue</th><th>What changed</th></tr></thead>
           <tbody id="planMilestones"></tbody>
         </table>
         <p class="tiny muted" style="margin:10px 0 0">The arithmetic is simple: $20,000 ÷ $400 = 50 clients at $400. At $800 = 25 clients. You don't need more cleverness; you need a repeatable way to find 25–50 businesses that trust you.</p>
