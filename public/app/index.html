@@ -140,6 +140,7 @@
     <nav class="tabs" role="tablist">
       <button role="tab" data-tab="studio" aria-selected="true">Reply Studio</button>
       <button role="tab" data-tab="operator" aria-selected="false">Operator Console</button>
+      <button role="tab" data-tab="channels" aria-selected="false">Multi-Location</button>
       <button role="tab" data-tab="learn" aria-selected="false">Learn &amp; Monetize</button>
     </nav>
     <span class="grow"></span>
@@ -205,6 +206,17 @@
             </div>
           </div>
 
+          <div class="division" style="border-top:1px solid var(--line);margin:14px 0 12px"></div>
+          <label class="tiny" style="text-transform:none;letter-spacing:0;font-weight:700;color:var(--ink2)">
+            <input type="checkbox" id="operatorMode" style="width:auto;margin-right:8px;accent-color:var(--brand)" />
+            I'm an operator managing several clients (unlocks repetition checks + reply queue)
+          </label>
+          <div id="operatorBox" style="display:none;margin-top:10px">
+            <label for="pastReplies">Paste your last few replies to this business (one per line, blank line between)</label>
+            <textarea id="pastReplies" placeholder="Thanks Sarah, we're sorry about the wait…&#10;&#10;Wonderful to hear the team looked after you, Peter…" style="min-height:80px"></textarea>
+            <div class="tiny muted" style="margin-top:4px">Used to stop you posting the same reply twice — the documented way this service damages a business.</div>
+          </div>
+
           <div class="bar" style="margin-top:14px">
             <button class="btn btn-primary" id="draftBtn">Draft reply</button>
             <button class="btn btn-ghost" id="copyReply">Copy</button>
@@ -225,6 +237,7 @@
         <div class="panel">
           <div class="pad">
             <div class="section-head"><h2 style="font-size:15px">Your reply</h2><span class="grow"></span><span class="chip dim" id="wcChip">0 words</span></div>
+            <div id="priorityBox"></div>
             <div class="reply-out" id="replyOut">Your reply will appear here. Standard: acknowledge the person, name the thing they mentioned, say what happens next, sign off. Never argue, never repeat private details.</div>
             <div id="warnings"></div>
             <div class="divider"></div>
@@ -341,12 +354,119 @@
     </div>
   </section>
 
+
+  <!-- ============================ MULTI-LOCATION ============================ -->
+  <section id="tab-channels" style="display:none">
+    <h1>Multi-Location &amp; Franchise</h1>
+    <p class="lede">This is the actual scale path, and the research is blunt about why: one 20-location deal can bill more than forty single-location clients, needs a fraction of the selling, and doesn't churn every nine months. Fill in the network and see the economics before you pitch it.</p>
+
+    <div class="panel"><div class="pad">
+      <div class="row3">
+        <div><label for="mlLocations">Locations in the network</label><input id="mlLocations" type="number" min="1" max="2000" value="20" /></div>
+        <div><label for="mlReviews">Reviews per location / month</label><input id="mlReviews" type="number" min="1" max="200" value="8" /></div>
+        <div><label for="mlSmb">Your single-location price ($)</label><input id="mlSmb" type="number" min="20" max="1000" value="150" /></div>
+      </div>
+      <label class="tiny" style="text-transform:none;letter-spacing:0;font-weight:700;color:var(--ink2);margin-top:10px">
+        <input type="checkbox" id="mlBrand" checked style="width:auto;margin-right:8px;accent-color:var(--brand)" />
+        Include a brand-level retainer (strategy, templates, roll-up reporting)
+      </label>
+      <div class="bar" style="margin-top:12px"><button class="btn btn-primary" id="mlBtn">Model the deal</button></div>
+      <p class="tiny muted" style="margin:10px 0 0">Rate bands used: <b>$200</b>/location for 1–15, <b>$150</b> for 16–50, <b>$125</b> for 51+. Brand retainer $3k–$6k. These are the published mid-market bands for per-location local presence work, not made-up numbers.</p>
+    </div></div>
+
+    <div id="mlOut" style="display:none;margin-top:16px">
+      <div class="grid3" style="margin-bottom:16px">
+        <div class="tile"><b class="big" id="mlMrr">—</b><span>monthly recurring revenue from this one network</span></div>
+        <div class="tile"><b class="big" id="mlPerLoc">—</b><span>per location / month (band: <span id="mlBand">—</span>)</span></div>
+        <div class="tile"><b class="big" id="mlMargin">—</b><span>gross margin after contractors</span></div>
+      </div>
+
+      <div class="grid2">
+        <div class="panel"><div class="pad">
+          <h2>Why this beats more small clients</h2>
+          <div class="kv"><span>Revenue of this network</span><b id="mlRev"></b></div>
+          <div class="kv"><span>Same revenue, one SMB at a time</span><b id="mlSmbEq"></b></div>
+          <div class="kv"><span>Sales hours: the one deal</span><b id="mlEntHours"></b></div>
+          <div class="kv"><span>Sales hours: the equivalent SMBs</span><b id="mlSmbHours"></b></div>
+          <div class="kv"><span>Effort saved</span><b id="mlSaved"></b></div>
+          <div class="kv"><span>Replies per month across the network</span><b id="mlReplies"></b></div>
+          <div class="kv"><span>Delivery hours per month</span><b id="mlHours"></b></div>
+          <div class="kv"><span>Reply-writers needed</span><b id="mlWriters"></b></div>
+          <div class="kv"><span>Contractor cost</span><b id="mlCost"></b></div>
+          <div id="mlNotes"></div>
+        </div></div>
+        <div class="panel"><div class="pad">
+          <h2>How franchises actually buy this</h2>
+          <ul class="tiny" style="padding-left:18px;color:var(--ink2);margin:0 0 12px">
+            <li><b>Two budgets, not one.</b> The brand fund pays for strategy, templates and roll-up reporting; each franchisee pays a per-location fee (often out of an obligation that is already in their agreement, typically 1–3% of revenue on local marketing).</li>
+            <li><b>The franchisor is your buyer, the franchisees are your users.</b> Win corporate, then corporate mandates or recommends you per location.</li>
+            <li><b>They care about control, not just reviews.</b> Brand voice, who may reply, escalation when a store goes viral for the wrong reason, and one scorecard per address.</li>
+            <li><b>Ask for a pilot with 5–10 locations</b>, not the whole network. Price the pilot at full per-location rate so there's nothing to renegotiate later.</li>
+          </ul>
+          <div class="notice warn" style="margin-top:0">Churn reality check: published agency data puts small-business clients at roughly 8–12 months average life, while multi-location contracts typically run 12–36 months. One 20-location network that stays two years is worth more than 40 SMBs you have to keep re-winning. That is the entire strategic argument for going upmarket.</div>
+        </div></div>
+      </div>
+
+      <div class="panel" style="margin-top:16px"><div class="pad">
+        <h2>The one-page pitch to a franchisor</h2>
+        <div class="copybox" id="mlPitch"></div>
+        <div class="tiny muted" style="margin-top:8px">Edit the numbers to match a network you can actually name. Never send this to a franchisor you haven't looked up first — a generic franchise pitch is as obvious as a generic review reply.</div>
+      </div></div>
+
+      <div class="panel" style="margin-top:16px"><div class="pad">
+        <h2>When to make this move</h2>
+        <div class="steps">
+          <div class="step"><div><h4>Do not start here</h4><p>You cannot sell a 20-location network with zero case studies. Get 3–5 single-location clients first — not for the money, for the before/after proof you'll show corporate.</p><div class="t">months 1–3</div></div></div>
+          <div class="step"><div><h4>Pick one multi-location vertical</h4><p>Dental groups, pharmacy chains, gyms, restaurant groups, car dealerships, private schools. The same reply rules apply; the difference is governance and reporting.</p><div class="t">month 3</div></div></div>
+          <div class="step"><div><h4>Sell a paid 5–10 location pilot</h4><p>Full per-location rate. One location's before/after becomes the internal case study corporate uses to justify rolling out.</p><div class="t">month 4–6</div></div></div>
+          <div class="step"><div><h4>Build the governance layer</h4><p>Per-location scorecard, brand voice guide, escalation rules, who approves replies. This is what a multi-location operator is actually buying — control at a distance.</p><div class="t">month 6–9</div></div></div>
+          <div class="step"><div><h4>Hire before you sell more</h4><p>One part-time reply-writer per ~80 delivery hours. If you sell two networks and can't deliver, you'll lose both.</p><div class="t">month 9+</div></div></div>
+        </div>
+      </div></div>
+    </div>
+  </section>
+
   <!-- ============================ LEARN & MONETIZE ============================ -->
   <section id="tab-learn" style="display:none">
     <h1>Learn &amp; Monetize</h1>
     <p class="lede">The honest version. What the market pays, what the evidence says, what makes people fail, and the exact order to do things in when you have a laptop, WiFi and zero cash. The full written playbook and outreach scripts live in <code>docs/PLAYBOOK.md</code> and <code>docs/OUTREACH.md</code> in the repository.</p>
 
-    <div class="panel"><div class="pad">
+    <div class="panel"><div class="pad" style="border-color:#fca5a5;background:#fff7f7">
+      <h2>Correction: my earlier advice was partly wrong</h2>
+      <p class="tiny" style="color:var(--ink2);margin:0 0 10px">I told you to reply to <b>every</b> review. The research says that's a mistake, and it can cost the client money. This is what the studies actually found:</p>
+      <div class="kv" style="align-items:flex-start"><span><b>Responding helps — causally.</b> Hotels that started responding got <b>+0.12 stars</b> and <b>+12% review volume</b>, and it isn't because service improved — unhappy customers become less likely to post baseless complaints. <i>Proserpio &amp; Zervas, Marketing Science.</i></span></div>
+      <div class="kv" style="align-items:flex-start"><span><b>But there is a hard ceiling.</b> Revenue rises with response rate only up to about <b>40%</b>. Past <b>85%</b>, revenue is <b>lower than not responding at all</b> — identical, carpet-bombed replies read as automated. <i>Anderson &amp; Han, Cornell, 2016 (80 hotels).</i></span></div>
+      <div class="kv" style="align-items:flex-start"><span><b>Negative reviews matter more than positive ones.</b> Constructive replies to negative reviews raise ratings more than thank-yous to happy customers — and half of consumers say a generic reply makes them <i>less</i> likely to choose the business. <i>Cornell 2016; BrightLocal 2026.</i></span></div>
+      <div class="notice warn" style="margin-top:10px"><b>The corrected offer:</b> reply to <b>every 1–2★ immediately</b>, every 3★ within two days, and to positive reviews <b>personally and never identically</b> — the Studio now enforces this with a repetition check. Never promise "we reply to 100% of reviews, same template."</div>
+      <p class="tiny muted" style="margin:10px 0 0">Note on the revenue claims you'll see in agency marketing: the famous "1 star = 5–9% more revenue" comes from hotel data (Anderson 2012). It is not a universal law — a fixed-location dentist has far fewer substitutes than a hotel. Use studies to justify the <i>activity</i>; use the client's own numbers to justify the <i>fee</i>. That's what the deal calculator below does.</p>
+    </div></div>
+
+    <div class="panel" style="margin-top:16px"><div class="pad">
+      <h2>Deal calculator: is the fee worth it to <em>them</em>?</h2>
+      <p class="tiny muted" style="margin:0 0 10px">This is the honest way to justify a price. Instead of projecting a revenue lift from a hotel study, it works out how many extra customers the business needs for the fee to pay for itself — then shows the documented levers.</p>
+      <div class="row3">
+        <div><label for="dmFee">Your fee ($/mo)</label><input id="dmFee" type="number" min="20" max="2000" value="150" /></div>
+        <div><label for="dmSale">Average sale value ($)</label><input id="dmSale" type="number" min="1" value="40" /></div>
+        <div><label for="dmCust">Customers per month</label><input id="dmCust" type="number" min="1" value="120" /></div>
+      </div>
+      <div class="row3" style="margin-top:10px">
+        <div><label for="dmRating">Current rating</label><input id="dmRating" type="number" min="1" max="5" step="0.1" value="4.1" /></div>
+        <div><label for="dmReviews">Review count</label><input id="dmReviews" type="number" min="0" value="11" /></div>
+        <div><label for="dmReplyRate">Reply rate now (%)</label><input id="dmReplyRate" type="number" min="0" max="100" value="20" /></div>
+      </div>
+      <div class="bar" style="margin-top:12px"><button class="btn btn-primary" id="dmBtn">Run the numbers</button></div>
+      <div id="dmOut" style="display:none;margin-top:14px">
+        <div class="grid3">
+          <div class="tile"><b class="big" id="dmBreakEven">—</b><span>extra customers per month to cover your fee</span></div>
+          <div class="tile"><b class="big" id="dmYear">—</b><span>extra customers per year</span></div>
+          <div class="tile"><b class="big" id="dmPct">—</b><span>of their current monthly customers</span></div>
+        </div>
+        <div class="notice ok" id="dmVerdict" style="margin-top:12px"></div>
+        <div id="dmLevers" style="margin-top:10px"></div>
+      </div>
+    </div></div>
+
+    <div class="panel" style="margin-top:16px"><div class="pad">
       <h2>Start here: the 14-day path to your first paying client</h2>
       <div class="steps">
         <div class="step"><div><h4>Days 1–2 — become the expert on one problem</h4><p>Read <a href="https://support.google.com/business/answer/7091" target="_blank" rel="noopener">Google's review policies</a> and <a href="https://support.google.com/business/answer/3474122" target="_blank" rel="noopener">tips to get more reviews</a>. Then open the Reply Studio and write 20 replies to fake-but-realistic reviews. Reading is not learning; 20 reps is.</p><div class="t">~4 hours</div></div></div>

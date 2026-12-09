@@ -15,13 +15,13 @@ Everything here is one product: **you reply to Google reviews for local business
 
 Not "review management." Not "AI." You are selling this sentence:
 
-> **"Every review on your Google page gets a real reply from you within a day — including the angry ones — and your counter turns happy customers into reviews, without anyone getting nagged."**
+> **"Every 1–2★ review gets a real reply from you the same day, every 3★ within two days, and your happy customers get a personal thank-you that never sounds copied — plus a counter that turns them into reviews without anyone getting nagged."**
 
 That's it. If you can't say it in one breath, you're not ready to sell it.
 
 What the client gets, concretely:
 
-- Replies to every review, in their voice, policy-safe, within 24h (1h for 1–2★).
+- Replies to every 1–2★ within hours, every 3★ within two days, and varied personal replies to positive reviews — in their voice, policy-safe, never templated.
 - A printed QR counter sheet + a WhatsApp message customers send themselves.
 - A monthly one-page report: new reviews, average rating, replies sent, one thing to fix.
 - (Higher tier) Google Business Profile posts and photo refreshes.
@@ -29,6 +29,27 @@ What the client gets, concretely:
 **What you never do:** fake reviews, review gating, incentives, guarantee removal, argue in public, or repeat a customer's private details in a reply. Each of those is a business-ending mistake; the app refuses to help you make them.
 
 ---
+
+## Part 0.5 — Correction you must read before you sell this
+
+My first version of this playbook told you to reply to **every** review. That was wrong, and it is the single most common mistake in this industry. The research:
+
+- **Responding helps, causally.** Hotels that started responding received **+12% more reviews** and **+0.12 stars** — and not because service improved, but because unhappy customers became less likely to post baseless complaints. *(Proserpio & Zervas, Marketing Science.)*
+- **But there is a ceiling.** Revenue rises with response rate only to about **40%**. Beyond **85%**, revenue is **lower than not responding at all** — identical, carpet-bombed replies read as automated. *(Anderson & Han, Cornell, 80 hotels, 2016.)*
+- **Negative reviews matter more than positive ones.** Constructive replies to complaints lift ratings more than thank-yous to happy customers. And **50% of consumers say a templated reply makes them less likely to choose the business.** *(Cornell 2016; BrightLocal 2026.)*
+
+**The corrected offer:**
+
+| Review | What you do | Why |
+|---|---|---|
+| 1–2★ | Reply **same day**, substantive | Prospective customers actually read these |
+| 3★ | Within 2 days | Undecided buyers respond to specifics |
+| 4–5★ | Personal, **never identical** thank-you — or skip the oldest ones | Repetition is what damages the business |
+| Any legal/safety/health language | Same day, factual, move to a private channel | Liability |
+
+Never sell "we reply to 100% of reviews, same template." It is the promise that destroys clients' profiles and your reputation with them — and the Reply Studio now blocks it with a repetition check.
+
+**About the famous "1 star = 5–9% more revenue" claim:** that comes from hotel data (Anderson 2012) where customers have dozens of substitutes. A dentist on a specific street has far fewer. Use studies to justify the *activity*; use the client's own numbers to justify the *fee* — which is what the Deal Calculator does.
 
 ## Part 1 — The evidence base (so you don't sound like a random person)
 
@@ -102,7 +123,7 @@ Sell three tiers. You want most people in the middle.
 
 | Tier | Price (adjust to market) | Contents |
 |---|---|---|
-| **Starter** | $99/mo | Reply to every review same-day · monthly 1-page report · QR sheet + WhatsApp copy |
+| **Starter** | $99/mo | Every 1–2★ answered same-day, 3★ within two days, varied personal replies · monthly 1-page report · QR sheet + WhatsApp copy |
 | **Growth** (most chosen) | $150/mo | + 1-hour escalation on 1–2★ · weekly WhatsApp summary · review-request system at the counter · competitor snapshot |
 | **Local Pro** | $270/mo | + 4 Google Business Profile posts/mo · photo refresh · quarterly local search report |
 
@@ -117,28 +138,58 @@ Local equivalents if you're outside the US/EU: figure out what a good lunch cost
 
 ---
 
-## Part 4 — The math to $20,000
+## Part 4 — The math, and the three ceilings you will hit
 
-The arithmetic is unglamorous. `$20,000 ÷ price = clients`. What changes is how many clients one person can carry.
+The arithmetic is unglamorous: `revenue ÷ price = clients`. What changes is **who** the client is. There are three distinct businesses here, and most people never leave the first one.
+
+### Ceiling 1 — the solo operator (real, but capped)
 
 | Stage | Price/client | Clients | Revenue | What must be true |
 |---|---|---|---|---|
-| First paying client | $150 | 1 | $150 | You showed real before/after |
-| Second income | $150 | 10 | $1,500 | You can repeat the conversation 8×/day |
-| The prompt's goal | $150 | 14 | $2,000 | ~6–20 weeks of consistent outreach |
+| First paying client | $150 | 1 | $150 | One real before/after |
+| Side income | $150 | 10 | $1,500 | You can repeat the conversation 8×/day |
 | Full-time | $250 | 20 | $5,000 | Results + referrals + a second niche |
-| Scale with help | $300 | 35 | $10,500 | First contractor writes replies you spot-check |
-| $20k | $400 | 50 | $20,000 | 2 niches, 1 partner or 2 writers, 12–24 months |
+| Solo maximum | $300 | 30 | $9,000 | ~40–60 h/month of delivery; you are busy and fragile |
 
-Three honest ways to shorten the timeline:
+**The hard truth about this stage:** published agency data puts small-business client life at roughly **8–12 months**, with **25–44% annual churn** for agencies under 10 people. At 30 clients you don't have a business, you have a treadmill: every month you must replace 2–3 clients just to stay still. That is why most people stall at $3–6k/month and quit.
 
-- **Referral loop:** after the first visible win, ask, "Who else in your building/street has the same problem?" Local business owners talk to each other.
-- **Niche depth, not breadth:** five dentists who all know each other beat five random businesses. Dentists ask other dentists.
-- **Productise the report:** a one-page PDF that takes you 10 minutes to make is what makes a client feel served. It's also the thing they show their accountant.
+### Ceiling 2 — the team (the $20k–$40k stage)
 
-What does **not** shorten it: buying ads before you have 10 clients, building software nobody asked for, "hiring" before you can afford to lose the money, or promising a specific star rating.
+Break the treadmill by removing yourself from delivery:
 
----
+- Hire a **part-time reply-writer** at roughly $400–$700/month once you pass ~80 delivery hours.
+- You stop writing and start **reviewing** — spot-checking drafts, handling escalations, selling.
+- Keep gross margin above 80% (your only real cost is that writer; software is nearly free).
+- Move price up as the before/after accumulates: $150 → $250 → $400.
+
+At $400 × 50 clients you are at $20,000/month with roughly two writers and a 30–40 hour week mostly spent selling and checking. That is the realistic shape of "$20k/month", and it takes **12–24 months of consistent outreach**, not a quarter.
+
+### Ceiling 3 — multi-location and franchises (the actual big-company path)
+
+This is the answer to "how does this become a big company", and it is not more SMB clients. Published market rates for per-location local presence work:
+
+| Locations | Per location / month |
+|---|---|
+| 1–15 | ~$200 |
+| 16–50 | ~$150 |
+| 51+ | ~$125 |
+| Brand-level retainer (separate) | ~$3,000–$8,000 / month |
+
+**Worked example — one 20-location network:** 20 × $150 = **$3,000**, plus a **$4,000** brand retainer = **$7,000/month** from a single client. That is the same revenue as **47 single-location clients at $150** — with roughly 40 hours of selling instead of ~280, and a 12–36 month contract instead of a 9-month average life.
+
+**Why this is the whole game:** the benchmark companies prove the ceiling is high. Birdeye reached **$100M ARR** on reputation and reviews for multi-location brands; Podium was valued at **$3B**. The category is real, and the money in it is per-location, not per-SMB.
+
+**The ladder you actually need to climb:**
+
+1. **Months 1–3:** 3–5 single-location clients. Not for the money — for the before/after proof.
+2. **Month 3:** pick **one** multi-location vertical (dental groups, pharmacies, gyms, restaurant groups, dealerships, private schools).
+3. **Months 4–6:** sell a **paid pilot** of 5–10 locations at the full per-location rate. That pilot's scorecard is what corporate uses to justify a roll-out.
+4. **Months 6–9:** build the governance layer — per-location scorecard, brand voice guide, escalation rules, who approves replies. **This is what multi-location buyers are actually paying for: control at a distance.**
+5. **Month 9+:** one part-time writer per ~80 delivery hours. Sell the next network only when delivery is safe.
+
+**And the honest limits:** multi-location sales cycles are 2–6 months, franchisors buy slowly and move in committees, and a single angry franchisee can end a contract. But one network that stays two years is worth more than 40 SMBs you have to keep re-winning.
+
+> Model any network's economics in the app: **`/app#channels` → Multi-Location**.
 
 ## Part 5 — The daily operating system (30 minutes)
 

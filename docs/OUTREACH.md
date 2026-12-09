@@ -38,7 +38,7 @@ If they say yes, send the screenshots. Then, one day later:
 
 ```
 Here are the three replies. Use them as-is if you like — they're yours.
-If you'd rather not think about it again, I keep every review answered within a day
+If you'd rather not think about it again, I answer every 1-2 star review the same day
 for [price] a month. Happy to do one week free so you can see it working.
 ```
 
@@ -57,9 +57,10 @@ I looked at [Business]'s Google listing this morning: [N] reviews, [rating]★.
 Three reviews have no reply from you — including a [1-star] from [Month]
 that's still on page one.
 
-I'm not selling ads. I reply to every review in your voice — policy-safe,
-same day — and run a quiet QR + WhatsApp request at your counter so the
-review count grows without anyone nagging customers.
+I'm not selling ads. I answer every 1-2 star review the same day, every 3 star
+within two days, and thank happy customers personally — never with a template —
+and I run a quiet QR + WhatsApp request at your counter so the review count
+grows without anyone nagging customers.
 
 First week is free. If the replies look right on Monday, we go monthly at
 [price]. If not, you owe nothing.

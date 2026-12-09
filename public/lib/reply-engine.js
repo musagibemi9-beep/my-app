@@ -245,7 +245,7 @@ Hi {{owner_name}},
 
 I looked at {{business_name}}'s Google listing this morning ({{review_count}} reviews, {{rating}}★). Three reviews have no reply from you — including one 1-star from {{month}} that's still on page one.
 
-I'm not selling ads. I reply to every review in your voice — policy-safe, same day — and run a quiet QR + WhatsApp request at your counter so the review count grows without anyone nagging customers.
+I'm not selling ads. I answer every 1-2 star review the same day, every 3 star within two days, and thank happy customers personally — never with a template — and I run a quiet QR + WhatsApp request at your counter so the review count grows without anyone nagging customers.
 
 First week is free. If the replies look right on Monday, we go monthly. If not, you owe nothing.
 
@@ -263,7 +263,7 @@ ${input.phone || "{{your phone / WhatsApp}}"}`;
   };
 
   const pricing = [
-    { name: "Starter", price: Math.round(avgPrice * 0.65), includes: ["Reply to every review, same day", "Monthly review report", "QR sheet + WhatsApp message refresh"] },
+    { name: "Starter", price: Math.round(avgPrice * 0.65), includes: ["Every 1-2★ answered same day", "3★ within two days, varied personal replies", "Monthly review report", "QR sheet + WhatsApp message refresh"] },
     { name: "Growth", price: avgPrice, includes: ["Starter + review request system at the counter", "Negative-review escalation within 1 hour", "Weekly WhatsApp summary", "Competitor review snapshot"] },
     { name: "Local Pro", price: Math.round(avgPrice * 1.8), includes: ["Growth + Google Business Profile posts (4/mo)", "Photo refresh", "WhatsApp upsell script for the owner", "Quarterly local search report"] },
   ];
@@ -332,4 +332,240 @@ ${input.phone || "{{your phone / WhatsApp}}"}`;
 
 export function fmtMoney(n) {
   return "$" + Number(n).toLocaleString("en-US");
+}
+
+/* ======================= reply strategy (evidence-based) ======================= */
+// Evidence driving this section:
+//  - Proserpio & Zervas (Marketing Science): once a business starts responding,
+//    it receives ~12% more reviews and its rating rises ~0.12 stars.
+//  - Anderson & Han (Cornell 2016): responses help only up to ~40% response
+//    rate; past ~85% responses (identical, carpet-bombed) revenue is LOWER than
+//    not responding at all.
+//  - BrightLocal 2026: 50% of consumers say a templated/generic reply makes them
+//    less likely to choose a business.
+// So: prioritise negative/neutral, be substantive, and never post the same reply twice.
+
+const CRITICAL_PATTERNS = /(scam|fraud|stole|cheat|lawyer|police|sue|court|health|injur|sick|hospital|discriminat|assault|harass|child|food poison)/i;
+
+export function replyPriority(review = {}) {
+  const rating = Number(review.rating) || 0;
+  const text = String(review.text || "");
+  const ageDays = Number(review.ageDays);
+  if (rating <= 2 || CRITICAL_PATTERNS.test(text)) {
+    return {
+      level: "must",
+      label: "Reply today",
+      why:
+        rating <= 2
+          ? "1–2★ reviews are the ones prospective customers actually read, and a fast substantive reply is the single highest-value thing you can do. Target: same day."
+          : "This review contains legal, safety or health language. Reply factually, never argue, and move the conversation to a private channel.",
+    };
+  }
+  if (rating === 3 || (rating === 4 && /but|however|wait|price|slow|rude|dirty/i.test(text))) {
+    return {
+      level: "should",
+      label: "Reply within 2 days",
+      why: "3★ and mixed 4★ reviews are undecided buyers. A specific, non-defensive reply often converts the reader even when it doesn't convert the reviewer.",
+    };
+  }
+  if (Number.isFinite(ageDays) && ageDays > 120) {
+    return {
+      level: "optional",
+      label: "Reply — or skip",
+      why: "Old, positive review. A personal thank-you is fine, but a wall of near-identical 5★ replies reads as automated and can hurt you more than silence.",
+    };
+  }
+  return {
+    level: "optional",
+    label: "Short personal thank-you",
+    why: "Positive review. Keep these genuinely varied — evidence shows identical, carpet-bombed responses reduce revenue compared with not responding.",
+  };
+}
+
+// Trigram similarity — used to stop you posting the same reply twice.
+export function similarity(a = "", b = "") {
+  const norm = (t) =>
+    String(t)
+      .toLowerCase()
+      .replace(/[^a-z0-9\s']/g, " ")
+      .replace(/\s+/g, " ")
+      .trim();
+  const grams = (t) => {
+    const s = norm(t);
+    const out = new Set();
+    for (let i = 0; i < s.length - 2; i++) out.add(s.slice(i, i + 3));
+    return out;
+  };
+  const A = grams(a);
+  const B = grams(b);
+  if (!A.size || !B.size) return 0;
+  let inter = 0;
+  for (const g of A) if (B.has(g)) inter++;
+  return inter / (A.size + B.size - inter);
+}
+
+export function repetitionCheck(draft, previous = [], threshold = 0.6) {
+  const parts = (t) => {
+    const words = String(t).trim().split(/\s+/).filter(Boolean);
+    return {
+      full: t,
+      opener: words.slice(0, 12).join(" "),
+      closer: words.slice(-10).join(" "),
+    };
+  };
+  const d = parts(draft);
+
+  let worst = { score: 0, index: -1, part: "full" };
+  previous.forEach((p, i) => {
+    const q = parts(p);
+    const full = similarity(d.full, q.full);
+    const opener = similarity(d.opener, q.opener);
+    const closer = similarity(d.closer, q.closer);
+    const top = Math.max(full, opener, closer);
+    const part = top === opener ? "opening" : top === closer ? "sign-off" : "whole reply";
+    if (top > worst.score) worst = { score: top, index: i, part };
+  });
+
+  const pct = Math.round(worst.score * 100);
+  const tooSimilar = worst.score >= threshold;
+  return {
+    score: Number(worst.score.toFixed(2)),
+    tooSimilar,
+    against: worst.index,
+    part: worst.part,
+    message: tooSimilar
+      ? `The ${worst.part} of this draft is ${pct}% similar to a reply you already posted. Identical openers and sign-offs are the documented failure mode — Cornell (2016) found revenues drop once responses pass ~85% because they read as automated, and half of consumers say a templated reply makes them less likely to choose the business. Change the opening and one concrete detail.`
+      : `Different enough from your recent replies (closest: ${pct}% on the ${worst.part}).`,
+  };
+}
+
+/* ============================ the deal math ============================ */
+
+// What the fee has to be worth. Deliberately conservative and honest:
+// we do NOT project a revenue number from a rating study. We compute the
+// number of extra customers the business must win for the fee to pay for
+// itself, then show the documented levers that affect that.
+export function dealMath(input = {}) {
+  const fee = Math.max(20, Math.min(2000, Number(input.fee) || 150));
+  const avgSale = Math.max(1, Number(input.avgSale) || 40);
+  const monthlyCustomers = Math.max(1, Number(input.monthlyCustomers) || 100);
+  const rating = Math.max(1, Math.min(5, Number(input.rating) || 4.2));
+  const reviewCount = Math.max(0, Number(input.reviewCount) || 0);
+  const replyRate = Math.max(0, Math.min(1, Number(input.replyRate ?? 0.5)));
+
+  const monthlyRevenue = avgSale * monthlyCustomers;
+  const breakEvenCustomers = fee / avgSale;            // per month
+  const breakEvenYear = breakEvenCustomers * 12;
+  const breakEvenPct = (breakEvenCustomers / monthlyCustomers) * 100;
+
+  const levers = [
+    {
+      id: "count",
+      title: "Review count crosses the credibility line",
+      status: reviewCount >= 20 ? "already" : "missing",
+      detail:
+        reviewCount >= 20
+          ? `At ${reviewCount} reviews, the "too few reviews" objection is behind them.`
+          : `Only ${reviewCount} reviews. 47% of consumers will not use a business with fewer than 20 reviews — this is a step change, not a percentage.`,
+    },
+    {
+      id: "reply",
+      title: "Owner replies to reviews",
+      status: replyRate >= 0.9 ? "already" : "missing",
+      detail:
+        replyRate >= 0.9
+          ? "Responding consistently — the rating and review-volume gains are already being captured."
+          : `Reply rate ~${Math.round(replyRate * 100)}%. 42% of consumers are unlikely to use a business that never replies, and simply starting to respond tends to add ~0.12 stars and ~12% more reviews (Proserpio & Zervas).`,
+    },
+    {
+      id: "fresh",
+      title: "Reviews are recent",
+      status: "check",
+      detail: "Consumers filter by recency. A steady trickle beats a burst six months ago — the counter QR + WhatsApp request is what fixes this.",
+    },
+  ];
+
+  const verdict =
+    breakEvenPct <= 2
+      ? "Easy to justify: the fee is a rounding error on monthly revenue."
+      : breakEvenPct <= 6
+      ? "Defensible: a handful of extra customers a month covers it."
+      : "Hard to justify at this price. Either the fee is too high for their size, or you're selling the wrong tier.";
+
+  return {
+    fee,
+    avgSale,
+    monthlyCustomers,
+    monthlyRevenue,
+    breakEvenCustomers: Number(breakEvenCustomers.toFixed(2)),
+    breakEvenYear: Math.ceil(breakEvenYear),
+    breakEvenPct: Number(breakEvenPct.toFixed(2)),
+    levers,
+    verdict,
+  };
+}
+
+/* ========================= multi-location (the scale) ========================= */
+
+// Published market bands for per-location local presence work:
+//   1–15 locations  ~$200/location/mo
+//   16–50 locations ~$150/location/mo
+//   51+ locations   ~$125/location/mo
+// Mid-market agencies also charge a brand-level retainer of roughly $3k–$8k/mo.
+// Source: multi-location agency rate schedules published 2026 (Media Spearhead,
+// Franchise Success Team), cross-checked against Outport Reviews per-location
+// ranges ($100–$400) and enterprise bands ($50–$150).
+export function multiLocationPlan(input = {}) {
+  const locations = Math.max(1, Math.min(2000, Number(input.locations) || 10));
+  const repliesPerLocation = Math.max(1, Math.min(200, Number(input.reviewsPerLocation) || 8));
+  const brandRetainer = Boolean(input.brandRetainer);
+  const smbPrice = Math.max(20, Number(input.smbPrice) || 150);
+  const hoursPerLocation = 0.5;                  // setup + monthly review work
+  const capacityHoursPerWriter = 80;             // part-time contractor, per month
+
+  const band =
+    locations <= 15
+      ? { name: "1–15 locations", perLocation: 200 }
+      : locations <= 50
+      ? { name: "16–50 locations", perLocation: 150 }
+      : { name: "51+ locations", perLocation: 125 };
+
+  const locationRevenue = locations * band.perLocation;
+  const retainer = brandRetainer ? (locations <= 15 ? 3000 : locations <= 50 ? 4000 : 6000) : 0;
+  const mrr = locationRevenue + retainer;
+  const repliesPerMonth = locations * repliesPerLocation;
+  const hoursPerMonth = locations * hoursPerLocation + 6; // + reporting/brand layer
+  const writersNeeded = Math.max(1, Math.ceil(hoursPerMonth / capacityHoursPerWriter));
+  const contractorCost = writersNeeded * 600; // assumption: $600/mo per part-time writer
+  const grossMargin = mrr > 0 ? ((mrr - contractorCost) / mrr) * 100 : 0;
+
+  // Compare with the same revenue earned one SMB at a time.
+  const smbClientsEquivalent = Math.ceil(mrr / smbPrice);
+  const smbSalesHours = smbClientsEquivalent * 6; // ~6h to find + close one SMB
+  const enterpriseSalesHours = 40;                // one multi-location deal ≈ a week of work
+
+  return {
+    locations,
+    band: band.name,
+    perLocation: band.perLocation,
+    locationRevenue,
+    brandRetainer: retainer,
+    mrr,
+    annual: mrr * 12,
+    repliesPerMonth,
+    hoursPerMonth: Number(hoursPerMonth.toFixed(1)),
+    writersNeeded,
+    contractorCost,
+    grossMargin: Number(grossMargin.toFixed(1)),
+    smbClientsEquivalent,
+    smbSalesHours,
+    enterpriseSalesHours,
+    salesEffortSaving: smbSalesHours - enterpriseSalesHours,
+    notes: [
+      `One ${locations}-location deal bills ${fmtMoney(mrr)}/mo — the same revenue as ${smbClientsEquivalent} single-location clients at ${fmtMoney(smbPrice)}.`,
+      `Sales effort: ~${enterpriseSalesHours}h for the one deal vs ~${smbSalesHours}h to win ${smbClientsEquivalent} separate SMBs. That is the whole argument for going upmarket.`,
+      `Churn maths: small-business accounts in agencies churn fastest (published agency data: ~8–12 months average life for small clients, 25–44% annual churn). Multi-location contracts are typically 12–36 months, so one franchise deal can be worth 3–5 SMB lifetimes.`,
+      `Delivery: ${repliesPerMonth} replies/month across ${locations} locations. At ~${capacityHoursPerWriter}h per writer you need ${writersNeeded} part-timer(s); contractor cost is the only real variable cost, so gross margin stays ~${grossMargin.toFixed(0)}%.`,
+    ],
+  };
 }

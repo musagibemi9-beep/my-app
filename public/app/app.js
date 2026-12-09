@@ -1,4 +1,4 @@
-import { draftReply, checkPolicy, classify, privacyWarnings, POLICY_RULES, buildOutreachPlan, fmtMoney } from "/lib/reply-engine.js";
+import { draftReply, checkPolicy, classify, privacyWarnings, POLICY_RULES, buildOutreachPlan, fmtMoney, replyPriority, repetitionCheck, dealMath, multiLocationPlan } from "/lib/reply-engine.js";
 
 const $ = (s) => document.querySelector(s);
 const $$ = (s) => Array.from(document.querySelectorAll(s));
@@ -20,12 +20,34 @@ async function copy(text) {
 const tabs = $$("nav.tabs button");
 function showTab(name){
   tabs.forEach(b => b.setAttribute("aria-selected", String(b.dataset.tab===name)));
-  ["studio","operator","learn"].forEach(t => { document.getElementById("tab-"+t).style.display = t===name ? "" : "none"; });
+  ["studio","operator","channels","learn"].forEach(t => { const el = document.getElementById("tab-"+t); if (el) el.style.display = t===name ? "" : "none"; });
   if (location.hash !== "#"+name) history.replaceState(null,"","#"+name);
 }
 tabs.forEach(b => b.addEventListener("click", () => showTab(b.dataset.tab)));
-showTab((location.hash||"#studio").replace("#","") || "studio");
-if (location.hash === "#operator") showTab("operator");
+const HASH_TAB = (location.hash || "#studio").replace("#", "");
+showTab(["studio","operator","channels","learn"].includes(HASH_TAB) ? HASH_TAB : "studio");
+
+/* ---------- operator mode ---------- */
+const opToggle = $("#operatorMode");
+if (opToggle) opToggle.addEventListener("change", () => {
+  $("#operatorBox").style.display = opToggle.checked ? "block" : "none";
+  if (opToggle.checked) renderPriorityNow();
+});
+
+function pastReplies(){
+  const raw = ($("#pastReplies")?.value || "").trim();
+  if (!raw) return [];
+  return raw.split(/\n\s*\n/).map(x => x.trim()).filter(Boolean);
+}
+
+function renderPriorityNow(){
+  const review = { rating: Number($("#rRating").value), author: $("#rAuthor").value, text: $("#rText").value };
+  const p = replyPriority(review);
+  const tone = p.level === "must" ? "neg" : p.level === "should" ? "warn" : rpos();
+  $("#priorityBox").innerHTML = `<div class="notice ${p.level === "must" ? "bad" : p.level === "should" ? "warn" : "ok"}" style="margin:0 0 10px">
+    <b>${esc(p.label)}</b> — ${esc(p.why)}</div>`;
+  function rpos(){ return "ok"; }
+}
 
 /* ---------- samples ---------- */
 const SAMPLES = {
@@ -85,7 +107,16 @@ function renderReply(result){
   for (const w of pw) warns.push({ cls:"warn", text:w });
   if (result.bucket === "negative") warns.push({ cls:"warn", text:"Negative replies should go up fast — reviewers who get a reply within an hour are far more likely to revise it. Never argue in public; move money and medical talk to a private channel." });
   if (!warns.length) warns.push({ cls:"ok", text:"No policy flags. Read it aloud once, then post." });
+
+  // Repetition check — the documented failure mode of this whole service.
+  const prev = pastReplies();
+  if (prev.length) {
+    const rep = repetitionCheck(result.reply, prev);
+    warns.push({ cls: rep.tooSimilar ? "bad" : "ok", text: "Repetition check: " + rep.message });
+  }
+
   $("#warnings").innerHTML = warns.map(w => `<div class="notice ${w.cls}">${esc(w.text)}</div>`).join("");
+  renderPriorityNow();
 }
 
 async function maybeAI(draft){
@@ -240,6 +271,87 @@ SB_KEYS.forEach(id => document.getElementById(id).addEventListener("input", sbUp
 $("#sbReset").addEventListener("click", () => { SB_KEYS.forEach(id => document.getElementById(id).value = 0); sbUpdate(); });
 try { const sb = JSON.parse(localStorage.getItem("re_sb")||"{}"); if(sb){ if(sb.c!=null)$("#sbContacted").value=sb.c; if(sb.r!=null)$("#sbReplied").value=sb.r; if(sb.cl!=null)$("#sbClients").value=sb.cl; } } catch {}
 sbUpdate();
+
+/* ---------- multi-location console ---------- */
+function renderMulti(){
+  const plan = multiLocationPlan({
+    locations: Number($("#mlLocations").value) || 10,
+    reviewsPerLocation: Number($("#mlReviews").value) || 8,
+    smbPrice: Number($("#mlSmb").value) || 150,
+    brandRetainer: $("#mlBrand").checked,
+  });
+  $("#mlOut").style.display = "block";
+  $("#mlMrr").textContent = fmtMoney(plan.mrr);
+  $("#mlPerLoc").textContent = fmtMoney(plan.perLocation);
+  $("#mlBand").textContent = plan.band;
+  $("#mlMargin").textContent = plan.grossMargin.toFixed(0) + "%";
+  $("#mlRev").textContent = fmtMoney(plan.mrr) + "/mo";
+  $("#mlSmbEq").textContent = plan.smbClientsEquivalent + " clients";
+  $("#mlEntHours").textContent = "~" + plan.enterpriseSalesHours + "h";
+  $("#mlSmbHours").textContent = "~" + plan.smbSalesHours + "h";
+  $("#mlSaved").textContent = "~" + Math.max(0, plan.salesEffortSaving) + "h";
+  $("#mlReplies").textContent = plan.repliesPerMonth;
+  $("#mlHours").textContent = plan.hoursPerMonth + "h";
+  $("#mlWriters").textContent = plan.writersNeeded;
+  $("#mlCost").textContent = fmtMoney(plan.contractorCost) + "/mo";
+  $("#mlNotes").innerHTML = plan.notes.map(n => `<div class="notice ok" style="margin-top:8px">${esc(n)}</div>`).join("");
+
+  const pitch = `Subject: ${plan.locations} locations, ${plan.repliesPerMonth} reviews a month — one scorecard
+
+Hi {{franchisor_name}},
+
+I looked at your store locator and pulled a sample of ${Math.min(plan.locations, 10)} locations.
+{{N}} of them have reviews sitting with no reply, and {{oldest_month}} is the oldest.
+
+I run review response and review generation per location under your brand rules:
+- every 1-2 star review answered the same day, in approved brand voice
+- 3 stars within two days; positive reviews personal, never templated
+- one scorecard per address: rating, count, reply rate, reply time
+- escalation to corporate when a location goes viral for the wrong reason
+
+Pricing is per location with volume bands: ${fmtMoney(plan.perLocation)}/location/month at your
+size${plan.brandRetainer ? `, plus ${fmtMoney(plan.brandRetainer)}/month for the brand layer (templates, governance, roll-up reporting)` : ""}.
+A 5-location paid pilot at the same rate is how I'd start — you see the scorecard before any roll-out.
+
+Want the sample replies for those {{N}} locations? I'll send them free either way.
+
+${$("#pName")?.value || "— your name"}
+${$("#pPhone")?.value || ""}`;
+  const box = $("#mlPitch");
+  if (box) { box.innerHTML = `<button class="btn btn-sm copy">Copy</button>${esc(pitch)}`; box.querySelector(".copy").addEventListener("click", () => copy(pitch)); }
+}
+const mlBtn = $("#mlBtn");
+if (mlBtn) mlBtn.addEventListener("click", () => { renderMulti(); toast("Network modelled"); });
+["mlLocations","mlReviews","mlSmb"].forEach(id => { const el = document.getElementById(id); if (el) el.addEventListener("change", () => { if ($("#mlOut").style.display !== "none") renderMulti(); }); });
+const mlBrand = $("#mlBrand");
+if (mlBrand) mlBrand.addEventListener("change", () => { if ($("#mlOut").style.display !== "none") renderMulti(); });
+
+/* ---------- deal calculator ---------- */
+const dmBtn = $("#dmBtn");
+if (dmBtn) dmBtn.addEventListener("click", () => {
+  const d = dealMath({
+    fee: Number($("#dmFee").value) || 150,
+    avgSale: Number($("#dmSale").value) || 40,
+    monthlyCustomers: Number($("#dmCust").value) || 100,
+    rating: Number($("#dmRating").value) || 4.2,
+    reviewCount: Number($("#dmReviews").value) || 0,
+    replyRate: (Number($("#dmReplyRate").value) || 0) / 100,
+  });
+  $("#dmOut").style.display = "block";
+  $("#dmBreakEven").textContent = d.breakEvenCustomers;
+  $("#dmYear").textContent = d.breakEvenYear;
+  $("#dmPct").textContent = d.breakEvenPct + "%";
+  const v = $("#dmVerdict");
+  v.textContent = d.verdict;
+  v.className = "notice " + (d.breakEvenPct <= 2 ? "ok" : d.breakEvenPct <= 6 ? "warn" : "bad");
+  v.style.marginTop = "12px";
+  $("#dmLevers").innerHTML = d.levers.map(l => `
+    <div class="kv" style="align-items:flex-start;display:block">
+      <b style="font-size:13px">${l.status === "already" ? "✔" : l.status === "missing" ? "✖" : "•"} ${esc(l.title)}</b>
+      <span class="tiny muted">${esc(l.detail)}</span>
+    </div>`).join("");
+  toast("Numbers done");
+});
 
 /* ---------- lead form ---------- */
 $("#leadForm").addEventListener("submit", async (e) => {

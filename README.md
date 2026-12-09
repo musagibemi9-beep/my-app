@@ -2,6 +2,8 @@
 
 This repository contains the **Review Engine** — a complete, $0-start local reputation business in a box — plus the original ARSTARCOM Android client it grew next to.
 
+> **Short on time?** [`docs/ANSWERS.md`](docs/ANSWERS.md) answers the three real questions: what it solves, whether the research says it works (and where it stops working), and how it scales into a real company.
+>
 > **Want to see it first?** [`docs/WALKTHROUGH.md`](docs/WALKTHROUGH.md) has real screenshots of every screen and explains exactly what each one does. No reading required.
 >
 > **Start here if you're the operator:** open [`docs/PLAYBOOK.md`](docs/PLAYBOOK.md). It is the 30-day plan, the pricing, the outreach scripts, and the honest math from $0 to $20,000/month.
@@ -16,7 +18,8 @@ This repository contains the **Review Engine** — a complete, $0-start local re
 | **Free QR tool** | `/tool` | Paste a Google review link → printable A5 counter sheet with QR + a customer-sent WhatsApp message. Free, no signup — this is the lead magnet. |
 | **Reply Studio** | `/app` → Reply Studio | Paste any review → a specific, policy-safe, non-defensive reply. Flags policy risk (gating, incentives, removal promises) and privacy risk (health, payment, legal). |
 | **Operator Console** | `/app` → Operator Console | City + niche → client target, realistic timeline, pricing menu, cold email, WhatsApp follow-up, counter script, path to $20k, weekly scoreboard. |
-| **Learn & Monetize** | `/app` → Learn & Monetize | 14-day path, sourced market data, why people fail, $0 stack, skills ladder, ethics, starter-kit capture. |
+| **Multi-Location** | `/app` → Multi-Location | The scale path: per-location pricing bands, why one 20-location network beats 47 single clients, franchisor pitch, when to make the move. |
+| **Learn & Monetize** | `/app` → Learn & Monetize | Evidence correction (reply curve, repetition), deal calculator, 14-day path, sourced market data, $0 stack, skills ladder, ethics. |
 | **Short links** | `/r/:code` | Turns long Google review URLs into clean, scannable links (fallback storage keeps it working with no database). |
 | **API** | `/api/*` | `health`, `config`, `tools/shorten`, `leads`, `reply`, `plans`. |
 
