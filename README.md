@@ -1,24 +1,31 @@
 # ARSTARCOM Android
 
-Official Android mobile client for the live **ARSTARCOM** SaaS platform (`https://arstarcom.vercel.app`).
+Official Android mobile client for the live **ARSTARCOM** SaaS platform (`https://arstarcom.vercel.app`), aligned with GitHub repository `musagibemi9-beep/social-media-brandmind` (65 App Router pages synced from commit `d517fd221e`).
 
-This application is a **production-connected native Android hybrid client** (Kotlin + Jetpack Compose + Material 3) that reuses the live ARSTARCOM backend, Supabase authentication, multi-brand workspaces, publishing engine, Design Studio, CRM, analytics, automation workers, and MCP server directly—with **zero mock data, zero local substitute databases, and zero simulated publishing**.
+This application is a **production-connected native Android hybrid client** (Kotlin + Jetpack Compose + Material 3) that reuses the live ARSTARCOM backend, Supabase authentication, multi-brand workspaces, publishing engine, Design Studio, Plan Studio, CRM Inboxes, analytics, AI Agents, automation workers, and MCP server directly—with **zero mock data, zero local substitute databases, and zero simulated publishing**.
 
-See [`docs/MOBILE_PARITY_AUDIT.md`](docs/MOBILE_PARITY_AUDIT.md) for the complete platform feature inventory, gap analysis against the removed prototype, architectural comparison (Capacitor vs. Native vs. PWA), and feature support matrix.
+See:
+- [`docs/MOBILE_PARITY_AUDIT.md`](docs/MOBILE_PARITY_AUDIT.md) — 65-page feature inventory, security architecture, and honest **Tested vs. Untested on Real Device** report.
+- [`docs/WEBSITE_CHANGES_REQUIRED.md`](docs/WEBSITE_CHANGES_REQUIRED.md) — Separate website-side changes (`/.well-known/assetlinks.json`, OAuth PKCE return flow, optional manifest/headers) required before real-device App Link / Google Sign-In verification.
 
-## Architecture Highlights
+## Security & Mobile Parity Highlights
 
-- **Direct Production Parity**: Connects directly to `BuildConfig.ARSTARCOM_BASE_URL` (default `https://arstarcom.vercel.app`, configurable via `.env` or AI Studio Secrets panel).
-- **Compact, Icon-First ARSTARCOM UI**: Uses the official ARSTARCOM Orbital Star logo (`res/drawable/arstarcom_logo.png` and adaptive launcher icon), compact top bar with live backend status indicator, adaptive bottom `NavigationBar` (phones) / `NavigationRail` (tablets/foldables), and an icon-first Modules Launcher covering all verified production routes.
-- **Persistent Authenticated Sessions**: Android `WebView` with persistent `CookieManager` (first-party + third-party cookies flushed across lifecycle transitions) supporting real Supabase Email/Password, Magic Link, Phone OTP (`/auth/phone`), and MFA (`/auth/verify`).
-- **OAuth & External Navigation Policy**: Keeps same-origin and social OAuth callback flows inside the authenticated session, routes Google OAuth (`accounts.google.com`) to Chrome Custom Tabs (respecting Google's WebView policy), opens external links in Custom Tabs, and blocks unsafe schemes (`javascript:`, `file:`).
-- **Native Android Integrations**:
-  - **Zero-Permission Photo Picker & SAF Document Picker**: Supports uploading images, videos, and PDFs (Media Library, Create Studio, Design Studio) without requesting broad storage permissions.
-  - **Authenticated Downloads**: Forwards session cookies to Android `DownloadManager` for brand knowledge and studio exports.
-  - **Android Share Sheet (`ACTION_SEND`)**: Share text or URLs from any Android app directly into ARSTARCOM Create Studio.
-  - **Live Production Telemetry Sheet**: Queries real `GET /api/health`, `GET /api/mcp/health`, and `GET /.well-known/oauth-authorization-server` endpoints.
+- **Verified Android App Links (`android:autoVerify="true"`)**: Declared for `https://arstarcom.vercel.app` (`/auth/`, `/dashboard`, `/kit/`, `/l/`) and validated against the exact trusted HTTPS origin in `ArstarcomConfig.isAllowedAppLink`.
+- **System Browser Auth & Restricted Popups**:
+  - Providers prohibiting embedded WebViews (`accounts.google.com`, `accounts.youtube.com`, `oauth2.googleapis.com`, `appleid.apple.com`) launch in Chrome Custom Tabs with a clear session banner.
+  - `window.open` / `target="_blank"` OAuth and connector popups (Facebook, Instagram, LinkedIn, X/Twitter, TikTok, Pinterest, Bluesky, Threads, Canva, Microsoft OneDrive, Supabase) open in a real modal child `WebView` preserving `window.opener` and `postMessage`, restricted strictly to an HTTPS allowlist with **zero native JS bridges**. Untrusted popup origins are redirected to Custom Tabs.
+- **Hardened `blob:` / `data:` Export Bridge**:
+  - Locked strictly to the exact ARSTARCOM HTTPS origin and main frame (`window === window.top`).
+  - Validates MIME allowlist (`png`, `jpg`, `webp`, `svg`, `pdf`, `json`, `txt`, `csv`), enforces a **20 MB** decoded size limit, and sanitizes filenames against path traversal.
+  - Saves via `MediaStore.Downloads` on Android 10+ (API 29+) and falls back to the zero-permission Android SAF file picker (`CreateDocument`) on Android 7–9 (API 24–28).
+- **Onboarding, Role & Explicit Consent Preservation**:
+  - Server-side onboarding locks, MFA gates, and RBAC restrictions remain enforced by the live backend. Native navigation bars automatically hide on `/login`, `/signup`, `/auth/*`, and `/dashboard/onboarding`, as well as on immersive studio canvases (`/dashboard/design-studio`, `/ideation-studio`, `/plan-studio`) where a compact top-bar directory button remains available.
+  - Photos/videos shared into ARSTARCOM via Android Share Sheet (`ACTION_SEND` / `ACTION_SEND_MULTIPLE`) are staged locally and **never** auto-attached, auto-uploaded, or auto-published without explicit user approval in the consent banner.
+- **Honest Production Health Telemetry**:
+  - Never hides a real `DEGRADED` status from `GET /api/health` (displays a prominent warning banner and amber indicator).
+  - Clearly distinguishes **Passing**, **Failing**, and **Unavailable on public endpoint** when hardened production responses omit optional `checks`, `workers`, or `incidents` fields.
 
-## Build & Test Instructions
+## Build, Test & Release Signing Instructions
 
 ### Prerequisites
 - JDK 21
@@ -31,17 +38,25 @@ Optional base URL override (defaults to `https://arstarcom.vercel.app` from `.en
 ARSTARCOM_BASE_URL=https://arstarcom.vercel.app
 ```
 
-### Build Debug APK
-```bash
-gradle :app:assembleDebug
-```
-Output APK: `app/build/outputs/apk/debug/app-debug.apk`
-
 ### Run Automated Tests (JVM Unit + Robolectric UI Tests)
 ```bash
 gradle :app:testDebugUnitTest
 ```
 Test suites:
-- `ArstarcomRoutesTest`: Verified route resolution, longest-prefix matching, OAuth/security URL classification, share intent encoding.
-- `ArstarcomBackendClientTest`: Strict JSON parsing and failure handling against live `/api/health`, `/api/mcp/health`, and OAuth discovery schemas.
-- `ArstarcomRobolectricTest`: Android resource/logo verification and Compose UI Critical User Journeys (tab navigation, module launcher, offline recovery).
+- `ExportSecurityTest`: Origin/scheme/port locks, main-frame enforcement, MIME allowlist, 20 MB cap, base64 validation, and filename path-traversal sanitization.
+- `ArstarcomRoutesTest`: Primary tabs, all 65 synced GitHub routes, `ShellChromeMode`, `isExactTrustedAppOrigin`, `isTrustedPopupOrigin`, `isAllowedAppLink`, system-browser OAuth classification, and share URL encoding.
+- `ArstarcomBackendClientTest`: Strict parsing of both full and hardened minimal (`degraded`) `/api/health` payloads, three-state check mapping (`PASSING` / `FAILING` / `UNAVAILABLE`), and error handling.
+- `ArstarcomRobolectricTest`: Branding resources, tab navigation, 65-route directory search, onboarding/studio chrome hiding, explicit shared-media consent flow, verified App Link gating, degraded + unavailable health UI, and offline recovery.
+
+### Build Debug & Unsigned Release APKs
+```bash
+# Debug APK -> app/build/outputs/apk/debug/app-debug.apk
+gradle :app:assembleDebug
+
+# Unsigned Release APK -> app/build/outputs/apk/release/app-release-unsigned.apk
+gradle :app:assembleRelease
+```
+**Do NOT publish the unsigned release APK.** Before distributing or uploading to Google Play:
+1. Sign the release build locally with your private release keystore (or Android App Bundle via `bundleRelease` + Play App Signing).
+2. Publish `public/.well-known/assetlinks.json` with your release SHA-256 fingerprint (see [`docs/WEBSITE_CHANGES_REQUIRED.md`](docs/WEBSITE_CHANGES_REQUIRED.md)).
+3. Complete the real-device QA checklist in [`docs/MOBILE_PARITY_AUDIT.md`](docs/MOBILE_PARITY_AUDIT.md).

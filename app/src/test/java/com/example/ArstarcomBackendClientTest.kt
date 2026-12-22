@@ -1,9 +1,11 @@
 package com.example
 
 import com.example.network.ArstarcomBackendClient
+import com.example.network.CheckIndicatorState
 import com.example.network.HttpGetFetcher
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -12,7 +14,7 @@ import java.io.IOException
 
 class ArstarcomBackendClientTest {
 
-    private val sampleHealthJson = """
+    private val fullHealthJson = """
         {
           "status": "degraded",
           "service": "brandmind",
@@ -20,19 +22,29 @@ class ArstarcomBackendClientTest {
           "commit": "d517fd221ee69682899562af6f31325ee7fad686",
           "checks": {
             "schema": {"ok": true},
-            "brands": {"ok": true},
+            "brands": {"ok": false},
             "content": {"ok": true},
             "socialAccounts": {"ok": true},
             "learning": {"ok": true},
-            "analytics": {"ok": true},
-            "operationalEvents": {"ok": true}
+            "analytics": {"ok": true}
           },
           "workers": [
             {"key": "publishing-processor", "ok": true, "status": "ok", "lastDurationMs": 1019},
-            {"key": "production-watchdog", "ok": true, "status": "ok", "lastDurationMs": 8524}
+            {"key": "production-watchdog", "ok": false, "status": "stale", "lastDurationMs": 8524}
           ],
           "incidents": {"open": 33, "critical": 0, "error": 1, "warning": 32},
           "responseTimeMs": 2326
+        }
+    """.trimIndent()
+
+    // Hardened production response observed on live commit 0e58eee691
+    private val hardenedMinimalDegradedJson = """
+        {
+          "status": "degraded",
+          "service": "brandmind",
+          "environment": "production",
+          "commit": "0e58eee691a5a53240f0e3067173b609d8c0c1c4",
+          "checkedAt": "2026-12-22T09:30:00.000Z"
         }
     """.trimIndent()
 
@@ -51,10 +63,10 @@ class ArstarcomBackendClientTest {
     """.trimIndent()
 
     @Test
-    fun `fetchLiveSnapshot parses real production health, MCP, and OAuth metadata`() = runTest {
+    fun `fetchLiveSnapshot parses full health with passing, failing, and unavailable three-state checks`() = runTest {
         val fetcher = HttpGetFetcher { url ->
             when {
-                url.endsWith("/api/health") -> 200 to sampleHealthJson
+                url.endsWith("/api/health") -> 200 to fullHealthJson
                 url.endsWith("/api/mcp/health") -> 200 to sampleMcpJson
                 url.endsWith("/.well-known/oauth-authorization-server") -> 200 to sampleOAuthJson
                 else -> 404 to "{}"
@@ -65,26 +77,53 @@ class ArstarcomBackendClientTest {
             baseUrl = "https://arstarcom.vercel.app",
             fetcher = fetcher
         )
-        val result = client.fetchLiveSnapshot()
+        val snapshot = client.fetchLiveSnapshot().getOrThrow()
 
-        assertTrue(result.isSuccess)
-        val snapshot = result.getOrThrow()
         assertEquals("degraded", snapshot.health.status)
+        assertTrue(snapshot.health.isDegraded)
+        assertFalse(snapshot.health.isHealthy)
         assertEquals("brandmind", snapshot.health.service)
-        assertEquals(2, snapshot.health.workers.size)
-        assertEquals(33, snapshot.health.incidents.open)
-        assertTrue(snapshot.health.checks.schema.ok)
+        assertEquals(2, snapshot.health.workers?.size)
+        assertEquals(33, snapshot.health.incidents?.open)
+
+        val indicators = snapshot.health.checks?.asThreeStateList()?.toMap()
+        assertNotNull(indicators)
+        assertEquals(CheckIndicatorState.PASSING, indicators?.get("Database Schema"))
+        assertEquals(CheckIndicatorState.FAILING, indicators?.get("Brands"))
+        assertEquals(CheckIndicatorState.UNAVAILABLE, indicators?.get("Operational Events"))
+
         assertEquals("ready", snapshot.mcp?.status)
         assertEquals("2025-06-18", snapshot.mcp?.protocol)
-        assertNotNull(snapshot.oauth)
         assertEquals(listOf("S256"), snapshot.oauth?.codeChallengeMethods)
+    }
+
+    @Test
+    fun `fetchLiveSnapshot preserves degraded status and null diagnostics on hardened minimal production payload`() = runTest {
+        val fetcher = HttpGetFetcher { url ->
+            when {
+                url.endsWith("/api/health") -> 200 to hardenedMinimalDegradedJson
+                url.endsWith("/api/mcp/health") -> 200 to sampleMcpJson
+                else -> 404 to "{}"
+            }
+        }
+
+        val client = ArstarcomBackendClient("https://arstarcom.vercel.app", fetcher)
+        val snapshot = client.fetchLiveSnapshot().getOrThrow()
+
+        assertEquals("degraded", snapshot.health.status)
+        assertTrue(snapshot.health.isDegraded)
+        assertFalse(snapshot.health.isHealthy)
+        assertEquals("0e58eee691a5a53240f0e3067173b609d8c0c1c4", snapshot.health.commit)
+        assertNull(snapshot.health.checks)
+        assertNull(snapshot.health.workers)
+        assertNull(snapshot.health.incidents)
     }
 
     @Test
     fun `fetchLiveSnapshot succeeds even if optional MCP or OAuth endpoints fail`() = runTest {
         val fetcher = HttpGetFetcher { url ->
             when {
-                url.endsWith("/api/health") -> 200 to sampleHealthJson
+                url.endsWith("/api/health") -> 200 to fullHealthJson
                 else -> 503 to "unavailable"
             }
         }

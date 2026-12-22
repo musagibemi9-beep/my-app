@@ -3,36 +3,48 @@ package com.example.network
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 
+enum class CheckIndicatorState {
+    PASSING,
+    FAILING,
+    UNAVAILABLE
+}
+
 @Serializable
 data class HealthCheckStatus(
-    val ok: Boolean = false
-)
+    val ok: Boolean? = null
+) {
+    fun toIndicatorState(): CheckIndicatorState = when (ok) {
+        true -> CheckIndicatorState.PASSING
+        false -> CheckIndicatorState.FAILING
+        null -> CheckIndicatorState.UNAVAILABLE
+    }
+}
 
 @Serializable
 data class ProductionChecks(
-    val schema: HealthCheckStatus = HealthCheckStatus(),
-    val brands: HealthCheckStatus = HealthCheckStatus(),
-    val content: HealthCheckStatus = HealthCheckStatus(),
-    val socialAccounts: HealthCheckStatus = HealthCheckStatus(),
-    val learning: HealthCheckStatus = HealthCheckStatus(),
-    val analytics: HealthCheckStatus = HealthCheckStatus(),
-    val operationalEvents: HealthCheckStatus = HealthCheckStatus()
+    val schema: HealthCheckStatus? = null,
+    val brands: HealthCheckStatus? = null,
+    val content: HealthCheckStatus? = null,
+    val socialAccounts: HealthCheckStatus? = null,
+    val learning: HealthCheckStatus? = null,
+    val analytics: HealthCheckStatus? = null,
+    val operationalEvents: HealthCheckStatus? = null
 ) {
-    fun asNamedList(): List<Pair<String, Boolean>> = listOf(
-        "Database Schema" to schema.ok,
-        "Brands" to brands.ok,
-        "Content" to content.ok,
-        "Social Accounts" to socialAccounts.ok,
-        "BrandMind Learning" to learning.ok,
-        "Analytics" to analytics.ok,
-        "Operational Events" to operationalEvents.ok
+    fun asThreeStateList(): List<Pair<String, CheckIndicatorState>> = listOf(
+        "Database Schema" to (schema?.toIndicatorState() ?: CheckIndicatorState.UNAVAILABLE),
+        "Brands" to (brands?.toIndicatorState() ?: CheckIndicatorState.UNAVAILABLE),
+        "Content" to (content?.toIndicatorState() ?: CheckIndicatorState.UNAVAILABLE),
+        "Social Accounts" to (socialAccounts?.toIndicatorState() ?: CheckIndicatorState.UNAVAILABLE),
+        "BrandMind Learning" to (learning?.toIndicatorState() ?: CheckIndicatorState.UNAVAILABLE),
+        "Analytics" to (analytics?.toIndicatorState() ?: CheckIndicatorState.UNAVAILABLE),
+        "Operational Events" to (operationalEvents?.toIndicatorState() ?: CheckIndicatorState.UNAVAILABLE)
     )
 }
 
 @Serializable
 data class WorkerHealth(
     val key: String = "",
-    val ok: Boolean = false,
+    val ok: Boolean? = null,
     val status: String = "unknown",
     val lastSucceededAt: String? = null,
     val ageMs: Long? = null,
@@ -55,12 +67,18 @@ data class ProductionHealthResponse(
     val service: String = "brandmind",
     val environment: String = "production",
     val commit: String = "",
-    val checks: ProductionChecks = ProductionChecks(),
-    val workers: List<WorkerHealth> = emptyList(),
-    val incidents: IncidentsSummary = IncidentsSummary(),
+    val checks: ProductionChecks? = null,
+    val workers: List<WorkerHealth>? = null,
+    val incidents: IncidentsSummary? = null,
     val responseTimeMs: Long? = null,
     val checkedAt: String? = null
-)
+) {
+    val isDegraded: Boolean
+        get() = status.equals("degraded", ignoreCase = true)
+
+    val isHealthy: Boolean
+        get() = status.equals("ok", ignoreCase = true) || status.equals("healthy", ignoreCase = true)
+}
 
 @Serializable
 data class McpHealthResponse(

@@ -1,10 +1,12 @@
 package com.example.ui
 
+import android.net.Uri
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import com.example.config.ArstarcomConfig
 import com.example.config.ArstarcomDestination
+import com.example.config.ShellChromeMode
 import com.example.network.ArstarcomBackendClient
 import com.example.network.BackendSnapshotState
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -25,12 +27,19 @@ data class ArstarcomShellUiState(
     val baseUrl: String = ArstarcomConfig.baseUrl,
     val currentUrl: String = ArstarcomDestination.HOME.fullUrl(),
     val activeDestination: ArstarcomDestination = ArstarcomDestination.HOME,
+    val chromeMode: ShellChromeMode = ShellChromeMode.WORKSPACE,
     val pageTitle: String = ArstarcomDestination.HOME.label,
+    val moduleSearchQuery: String = "",
     val isLoading: Boolean = true,
     val loadingProgress: Int = 0,
+    val isPullRefreshing: Boolean = false,
+    val webScrolledToTop: Boolean = true,
     val canGoBack: Boolean = false,
     val webErrorMessage: String? = null,
-    val googleOAuthNoticeVisible: Boolean = false,
+    val systemBrowserAuthProvider: String? = null,
+    val stagedSharedMediaUris: List<Uri> = emptyList(),
+    val sharedMediaConsentGranted: Boolean = false,
+    val snackbarMessage: String? = null,
     val showModulesSheet: Boolean = false,
     val showStatusSheet: Boolean = false,
     val backendSnapshot: BackendSnapshotState = BackendSnapshotState.Idle,
@@ -50,6 +59,7 @@ class ArstarcomShellViewModel(
             baseUrl = baseUrl,
             currentUrl = ArstarcomDestination.HOME.fullUrl(baseUrl),
             activeDestination = ArstarcomDestination.HOME,
+            chromeMode = ShellChromeMode.WORKSPACE,
             pageTitle = ArstarcomDestination.HOME.label
         )
     )
@@ -63,16 +73,48 @@ class ArstarcomShellViewModel(
 
     fun navigateTo(destination: ArstarcomDestination) {
         val targetUrl = destination.fullUrl(baseUrl)
+        val mode = ArstarcomConfig.chromeModeForPath(destination.path.substringBefore('?'))
         _uiState.update { state ->
             state.copy(
                 currentUrl = targetUrl,
                 activeDestination = destination,
+                chromeMode = mode,
                 pageTitle = destination.label,
+                moduleSearchQuery = "",
                 webErrorMessage = null,
                 showModulesSheet = false,
                 pendingCommand = WebViewCommand.LoadUrl(nextId(), targetUrl)
             )
         }
+    }
+
+    /**
+     * Validates and loads an incoming verified Android App Link (ACTION_VIEW).
+     * Rejects any URL that does not match the exact trusted ARSTARCOM HTTPS origin.
+     */
+    fun openVerifiedAppLink(rawUrl: String): Boolean {
+        if (!ArstarcomConfig.isAllowedAppLink(rawUrl, baseUrl)) {
+            postSnackbar("Blocked untrusted deep link origin.")
+            return false
+        }
+        val resolved = ArstarcomConfig.resolveUrlContext(rawUrl)
+        _uiState.update { state ->
+            state.copy(
+                currentUrl = rawUrl,
+                activeDestination = resolved?.destination ?: state.activeDestination,
+                chromeMode = resolved?.chromeMode ?: state.chromeMode,
+                pageTitle = resolved?.title ?: state.pageTitle,
+                moduleSearchQuery = "",
+                webErrorMessage = null,
+                showModulesSheet = false,
+                pendingCommand = WebViewCommand.LoadUrl(nextId(), rawUrl)
+            )
+        }
+        return true
+    }
+
+    fun onModuleSearchQueryChanged(query: String) {
+        _uiState.update { it.copy(moduleSearchQuery = query) }
     }
 
     fun loadExternalSharedText(sharedText: String) {
@@ -83,10 +125,68 @@ class ArstarcomShellViewModel(
             state.copy(
                 currentUrl = targetUrl,
                 activeDestination = ArstarcomDestination.CREATE,
+                chromeMode = ShellChromeMode.WORKSPACE,
                 pageTitle = ArstarcomDestination.CREATE.label,
+                moduleSearchQuery = "",
                 webErrorMessage = null,
                 showModulesSheet = false,
                 pendingCommand = WebViewCommand.LoadUrl(nextId(), targetUrl)
+            )
+        }
+    }
+
+    /**
+     * Stages shared photos/videos from Android Share Sheet without auto-uploading or auto-attaching.
+     * Explicit user consent via approveSharedMediaForNextUpload() is required before file chooser use.
+     */
+    fun stageSharedMedia(uris: List<Uri>) {
+        if (uris.isEmpty()) return
+        val createUrl = ArstarcomDestination.CREATE.fullUrl(baseUrl)
+        _uiState.update { state ->
+            state.copy(
+                currentUrl = createUrl,
+                activeDestination = ArstarcomDestination.CREATE,
+                chromeMode = ShellChromeMode.WORKSPACE,
+                pageTitle = ArstarcomDestination.CREATE.label,
+                stagedSharedMediaUris = uris.take(10),
+                sharedMediaConsentGranted = false,
+                webErrorMessage = null,
+                showModulesSheet = false,
+                pendingCommand = WebViewCommand.LoadUrl(nextId(), createUrl)
+            )
+        }
+    }
+
+    fun approveSharedMediaForNextUpload() {
+        _uiState.update { state ->
+            if (state.stagedSharedMediaUris.isEmpty()) state
+            else state.copy(sharedMediaConsentGranted = true)
+        }
+    }
+
+    /**
+     * Returns staged URIs ONLY when the user has explicitly granted upload consent, then clears staging.
+     */
+    fun consumeApprovedSharedMedia(): List<Uri>? {
+        val current = _uiState.value
+        if (!current.sharedMediaConsentGranted || current.stagedSharedMediaUris.isEmpty()) {
+            return null
+        }
+        val approved = current.stagedSharedMediaUris
+        _uiState.update {
+            it.copy(
+                stagedSharedMediaUris = emptyList(),
+                sharedMediaConsentGranted = false
+            )
+        }
+        return approved
+    }
+
+    fun discardSharedMedia() {
+        _uiState.update {
+            it.copy(
+                stagedSharedMediaUris = emptyList(),
+                sharedMediaConsentGranted = false
             )
         }
     }
@@ -98,6 +198,23 @@ class ArstarcomShellViewModel(
                 isLoading = true,
                 pendingCommand = WebViewCommand.Reload(nextId())
             )
+        }
+    }
+
+    fun triggerPullToRefresh() {
+        _uiState.update { state ->
+            state.copy(
+                webErrorMessage = null,
+                isPullRefreshing = true,
+                isLoading = true,
+                pendingCommand = WebViewCommand.Reload(nextId())
+            )
+        }
+    }
+
+    fun onWebScrollTopChanged(atTop: Boolean) {
+        if (_uiState.value.webScrolledToTop != atTop) {
+            _uiState.update { it.copy(webScrolledToTop = atTop) }
         }
     }
 
@@ -118,12 +235,13 @@ class ArstarcomShellViewModel(
     }
 
     fun onWebUrlChanged(url: String, canGoBack: Boolean) {
-        val matched = ArstarcomConfig.matchDestination(url)
+        val resolved = ArstarcomConfig.resolveUrlContext(url)
         _uiState.update { state ->
             state.copy(
                 currentUrl = url,
-                activeDestination = matched ?: state.activeDestination,
-                pageTitle = matched?.label ?: state.pageTitle,
+                activeDestination = resolved?.destination ?: state.activeDestination,
+                chromeMode = resolved?.chromeMode ?: state.chromeMode,
+                pageTitle = resolved?.title ?: state.pageTitle,
                 canGoBack = canGoBack
             )
         }
@@ -140,18 +258,22 @@ class ArstarcomShellViewModel(
         _uiState.update { state ->
             state.copy(
                 loadingProgress = progress.coerceIn(0, 100),
-                isLoading = progress < 100
+                isLoading = progress < 100,
+                isPullRefreshing = if (progress >= 100) false else state.isPullRefreshing
             )
         }
     }
 
     fun onWebPageFinished(url: String, canGoBack: Boolean) {
-        val matched = ArstarcomConfig.matchDestination(url)
+        val resolved = ArstarcomConfig.resolveUrlContext(url)
         _uiState.update { state ->
             state.copy(
                 currentUrl = url,
-                activeDestination = matched ?: state.activeDestination,
+                activeDestination = resolved?.destination ?: state.activeDestination,
+                chromeMode = resolved?.chromeMode ?: state.chromeMode,
+                pageTitle = resolved?.title ?: state.pageTitle,
                 isLoading = false,
+                isPullRefreshing = false,
                 loadingProgress = 100,
                 canGoBack = canGoBack
             )
@@ -162,21 +284,37 @@ class ArstarcomShellViewModel(
         _uiState.update { state ->
             state.copy(
                 isLoading = false,
+                isPullRefreshing = false,
                 webErrorMessage = description.ifBlank { "Unable to connect to ARSTARCOM." }
             )
         }
     }
 
-    fun onGoogleOAuthRoutedExternally() {
-        _uiState.update { it.copy(googleOAuthNoticeVisible = true) }
+    fun onSystemBrowserAuthOpened(providerLabel: String) {
+        _uiState.update { it.copy(systemBrowserAuthProvider = providerLabel) }
     }
 
-    fun dismissGoogleOAuthNotice() {
-        _uiState.update { it.copy(googleOAuthNoticeVisible = false) }
+    fun dismissSystemBrowserAuthNotice() {
+        _uiState.update { it.copy(systemBrowserAuthProvider = null) }
+    }
+
+    fun postSnackbar(message: String) {
+        if (message.isNotBlank()) {
+            _uiState.update { it.copy(snackbarMessage = message) }
+        }
+    }
+
+    fun clearSnackbar() {
+        _uiState.update { it.copy(snackbarMessage = null) }
     }
 
     fun setModulesSheetVisible(visible: Boolean) {
-        _uiState.update { it.copy(showModulesSheet = visible) }
+        _uiState.update { state ->
+            state.copy(
+                showModulesSheet = visible,
+                moduleSearchQuery = if (visible) state.moduleSearchQuery else ""
+            )
+        }
     }
 
     fun setStatusSheetVisible(visible: Boolean) {

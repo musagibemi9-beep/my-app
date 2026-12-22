@@ -1,64 +1,73 @@
-# ARSTARCOM Mobile Parity Audit & Architecture Evaluation
+# ARSTARCOM Mobile Parity Audit & Verification Report
 
-**Production Platform:** `https://arstarcom.vercel.app`  
-**Source Repository:** `https://github.com/musagibemi9-beep/social-media-brandmind`  
-**Verified Production Commit:** `d517fd221ee69682899562af6f31325ee7fad686`
-
----
-
-## 1. Existing ARSTARCOM Platform Feature Inventory
-
-Based on the imported source tree and live endpoint verification against `https://arstarcom.vercel.app`:
-
-### Pages & App Router Modules
-- **Public & Auth**: Landing (`/`), Login (`/login` — email/password, magic link, Google OAuth), Sign Up (`/signup`), Phone Auth (`/auth/phone`), Authenticator MFA (`/auth/verify`), Auth Callbacks (`/auth/callback`, `/auth/confirm`, `/auth/continue`, `/auth/signout`, `/auth/error`), Public Integrations (`/integrations`), Support (`/support`), Privacy Policy (`/privacy-policy`), Terms (`/terms`).
-- **Workspace Core**: Workspace Dashboard (`/dashboard`), Brand & Brand Brain Management (`/dashboard/brands`), Create Studio (`/dashboard/create`), Content Library (`/dashboard/content`), Calendar & Publishing Queue (`/dashboard/calendar`), Design Studio (`/dashboard/design-studio` with `pdf-import.html` and Web Workers `design-cutout.worker.js`, `local-reasoner.worker.js`), Idea Bank (`/dashboard/ideas`), Social Channels (`/dashboard/social-accounts`), CRM (`/dashboard/crm`), Analytics (`/dashboard/analytics`), Integrations & MCP (`/dashboard/integrations`), Settings & Plans (`/dashboard/settings`), Admin Console (`/admin`).
-
-### Backend API & Service Capabilities
-- **Authentication & Workspaces**: Supabase Auth + SSR cookie sessions, workspace switching (`/api/workspace/switch`), preferences (`/api/preferences`), admin overview/audit/backups/billing/research/support/workspaces (`/api/admin/*`).
-- **Brand Intelligence & AI**: Brand Brain analysis/discovery/review (`/api/brand-brain/*`), Brand knowledge export (`/api/brands/[brandId]/knowledge/export`), AI generation/decision/feedback/Cloudflare creative (`/api/ai/*`), Assistant runs (`/api/assistant/runs`), BrandMind learning cron (`/api/cron/brandmind-learning`).
-- **Content & Media Storage**: Content CRUD & targets (`/api/content`, `/api/content/[contentId]`, `/api/content-drafts`, `/api/content-targets`), Media library & large media R2/Supabase hybrid uploads (`/api/media-library`, `/api/content-media`, `/api/content-media/large`, `/api/link-media`), Planning Canvas (`/api/planning-canvas`).
-- **Social Integrations & OAuth (11+ Connectors)**: Accounts health/verify/inspect/candidates (`/api/social/accounts/*`, `/api/social/candidates`), OAuth start/callback for general providers, TikTok, Bluesky (client metadata + JWKS), Pinterest setup/boards, YouTube setup, Google Business setup, WhatsApp Business embedded signup + webhook + processor (`/api/social/whatsapp/*`), Canva, Google Drive, OneDrive (`/api/integrations/*`).
-- **Publishing & Automation Engine**: Media readiness (`/api/publishing/media-readiness`), publish now (`/api/publishing/publish-now`), queue next & settings (`/api/publishing/queue-next`, `/api/publishing/queue-settings`), evergreen (`/api/publishing/evergreen`), processor (`/api/publishing/process`), retry (`/api/publishing/retry`), uncertain delivery recovery (`/api/publishing/resolve-uncertain`), visibility verification (`/api/publishing/verify-visibility`), operational watchdog (`/api/operations/watchdog/process`).
-- **CRM & Analytics**: Instagram & Messenger read (`/api/crm/instagram/read`, `/api/crm/messenger/read`), Email drafts (`/api/crm/email/draft/[draftId]`), Website lead intake & keys (`/api/crm/website/*`), Social performance & post archive (`/api/analytics/social-performance*`, `/api/social/post-archive*`).
-- **Billing, Support & MCP**: Upgrade requests, creative trial deductions, billing complaints (`/api/billing/*`), support tickets (`/api/support/*`), Streamable HTTP MCP server (`/api/mcp`, `/api/mcp/health`), OAuth 2.0 PKCE discovery (`/.well-known/oauth-authorization-server`, `/.well-known/oauth-protected-resource`), and public Integration REST API (`/api/integrations/v1/{profile,content,accounts,drafts,calendar,openapi.json}`).
+**Production Platform:** `https://arstarcom.vercel.app` (live commit observed during audit: `0e58eee691a5a53240f0e3067173b609d8c0c1c4`)  
+**GitHub Repository:** `https://github.com/musagibemi9-beep/social-media-brandmind` (65 App Router pages synced from commit `d517fd221ee69682899562af6f31325ee7fad686`)  
+**Separate Website Changes Guide:** [`docs/WEBSITE_CHANGES_REQUIRED.md`](WEBSITE_CHANGES_REQUIRED.md)
 
 ---
 
-## 2. Gap Analysis: Prior Simulated Prototype vs. Real ARSTARCOM Platform
+## 1. Complete 65-Page GitHub Feature Inventory
 
-The previous offline prototype was **completely removed** because it lacked parity across every critical area:
-- **Authentication**: Had none (vs. real Supabase Email/Password, Magic Link, Phone OTP, Google OAuth, MFA).
-- **Data Persistence**: Used a local seeded JSON file with fake brands/posts/leads (vs. real Supabase + R2 backend).
-- **Publishing & Social Channels**: Simulated status changes locally (vs. 11 real OAuth connectors, publishing-processor worker, media readiness, and live publishing).
-- **Design Studio & Media**: Missing entirely (no canvas editor, PDF import, cutout worker, large media upload, Canva/Drive/OneDrive connectors).
-- **CRM Integrations**: Missing Instagram/Messenger inbox reads, email drafts, and website lead intake keys.
-- **AI, Brand Brain, Analytics, Admin, Billing, MCP**: Missing or stubbed statically.
+Every App Router page from the synced GitHub tree is mapped inside the Android shell:
 
----
-
-## 3. Architecture Evaluation (Capacitor vs. Pure Native vs. PWA vs. Native Android Hybrid)
-
-| Approach | Functional Parity | Backend Reuse | Production Changes Needed | Verdict |
-| :--- | :--- | :--- | :--- | :--- |
-| **PWA / Trusted Web Activity (TWA)** | High | 100% | **Required**: `/manifest.json`, `/manifest.webmanifest`, and `/.well-known/assetlinks.json` currently return `404` on production. | Not viable without modifying production first. |
-| **Capacitor** | High (via `server.url`) | 100% | None (if pointing at live URL), because Next.js App Router + 80+ API routes cannot be statically exported. | Adds Node/Capacitor build toolchain overhead on top of Gradle while still using Android WebView under the hood. |
-| **Pure Native Rewrite (Kotlin only)** | **Low** | **Partial** | **Major**: Public `/api/integrations/v1/*` explicitly excludes scheduling, publishing, CRM, Design Studio, OAuth, and admin APIs. | Would require building a brand-new mobile REST API on production and duplicating Design Studio & 11 OAuth flows. |
-| **Native Android Hybrid Shell (Selected)** | **~95%+ immediate parity** | **100%** | **Zero production changes required.** | **Best choice**: Pure Gradle/Kotlin Jetpack Compose app hosting the live production web runtime with persistent cookies, native compact navigation, zero-permission Photo Picker, DownloadManager, Share Sheet, Custom Tabs, and live `/api/health` telemetry. |
+- **Primary Daily Navigation (Workspace Mode Bottom Bar / Tablet Rail)**:
+  - Workspace Home (`/dashboard`), Create Studio (`/dashboard/create`), Publish & Calendar (`/dashboard/calendar`), Engage Inbox (`/dashboard/crm/inbox`).
+- **Core & Channels**:
+  - Social Channels (`/dashboard/social-accounts`), Analytics (`/dashboard/analytics`), All Tools (`/dashboard/tools`), LinkedIn Pages (`/dashboard/linkedin-pages`).
+- **Creative Studios** (`IMMERSIVE_STUDIO` hides bottom bar on Design Studio & Plan Studio while keeping a top-bar directory button):
+  - Content Studio (`/dashboard/content-studio`), Plan Studio (`/ideation-studio`, `/plan-studio`), Design Studio (`/dashboard/design-studio`), Content Library (`/dashboard/content`), Idea Bank (`/dashboard/ideas`).
+- **Brand & Customers**:
+  - Brands & Brain (`/dashboard/brands`), Brand Intelligence (`/dashboard/intelligence`), CRM Pipeline (`/dashboard/crm`), Instagram/Messenger/WhatsApp CRM & WhatsApp Inbox, Community (`/dashboard/community`), dynamic brand-scoped routes (`/dashboard/brands/[brandId]/*`), and CRM contact details (`/dashboard/crm/contacts/[leadId]`).
+- **Publishing & Insights**:
+  - Social History, Publishing Recovery, Visibility Checks, Provider Certification, YouTube Analytics, Growth Hub.
+- **Intelligence & Access**:
+  - AI Agents, Usage & Plans, Integrations & MCP, Settings, Auto-Replies, Developer Settings, Admin Console (`/admin`), Onboarding (`/dashboard/onboarding`), Pilot Demos.
+- **Auth, Public & Deep-Link Routes** (`AUTH_OR_ONBOARDING` hides workspace chrome so server-side onboarding/MFA locks are never bypassed):
+  - Landing (`/`), Sign In (`/login`), Sign Up (`/signup`), Phone Sign-In (`/auth/phone`), MFA Verification (`/auth/verify`), Auth Continue/Confirm/Callback/Error (`/auth/*`), Public Integrations, Features, Workflows, Public Ideas, Support, Privacy, Terms, Brand Media Kits (`/kit/[slug]`), Smart Links (`/l/[slug]`).
 
 ---
 
-## 4. Live Verification & Feature Status Matrix
+## 2. Hardened Security & Phone-to-Web Connection Summary
 
-### Verified Working Today
-- **Live Production Connectivity**: Verified HTTP 200 on `/`, `/login`, `/signup`, `/auth/phone`, `/integrations`, `/support`, `/privacy-policy`, `/terms`, `/api/health`, `/api/mcp/health`, `/.well-known/oauth-authorization-server`, and `/api/integrations/v1/openapi.json`.
-- **Real Auth Guard Enforcement**: Verified HTTP 307 redirect to `/login` on all protected `/dashboard/*` and `/admin` routes, and HTTP 401 on protected `/api/*` endpoints without a session.
-- **Native Shell & Capabilities**: Official ARSTARCOM Orbital Star adaptive launcher icon and in-app branding, compact icon-first navigation across all 15 verified routes, persistent WebView cookie storage, zero-permission Android Photo Picker & SAF document uploads, authenticated `DownloadManager` downloads, Android `ACTION_SEND` Share Sheet into Create Studio, offline recovery overlay, live production health & worker status sheet, and automated JVM + Robolectric test suite.
+1. **Verified Android App Links & Exact-Origin Gating**:
+   - `AndroidManifest.xml` declares `android:autoVerify="true"` HTTPS filters for `arstarcom.vercel.app` (`/auth/`, `/dashboard`, `/kit/`, `/l/`).
+   - `ArstarcomConfig.isAllowedAppLink` rejects non-HTTPS or foreign origins before loading.
+   - *Website prerequisite:* `/.well-known/assetlinks.json` currently returns `404` on production; see `docs/WEBSITE_CHANGES_REQUIRED.md`.
+2. **System Browser Auth & Restricted Connector Popups**:
+   - Google (`accounts.google.com`, `accounts.youtube.com`, `oauth2.googleapis.com`) and Apple (`appleid.apple.com`) launch in Chrome Custom Tabs.
+   - `onCreateWindow` / `onCloseWindow` renders a real modal child `WebView` preserving `window.opener` **only** for exact-origin ARSTARCOM URLs or explicitly allowlisted HTTPS connector domains, with **zero native JS bridges** registered on popup WebViews.
+3. **Origin-Locked Export Bridge + API 24–28 Fallback**:
+   - `ArstarcomExportBridge` is injected only on the main WebView and validated in `ExportSecurity.validateExportRequest` for `isMainFrame == true`, exact ARSTARCOM HTTPS origin, MIME allowlist, 20 MB cap, and safe filename sanitization.
+   - Saves via `MediaStore.Downloads` on API 29+ and falls back to zero-permission SAF `CreateDocument` file picker on API 24–28.
+4. **Explicit Consent for Shared Photos/Videos**:
+   - `ACTION_SEND` and `ACTION_SEND_MULTIPLE` (`image/*`, `video/*`) stage incoming URIs in `ArstarcomShellViewModel` with `sharedMediaConsentGranted = false`.
+   - Files are never auto-attached, auto-uploaded, or auto-published; the user must explicitly tap **Approve for next upload** in `SharedMediaConsentBanner` and still trigger the web app's own upload/publish controls.
+5. **Honest Degraded Health & Unavailable Diagnostics**:
+   - Live production (`0e58eee691`) returns minimal JSON (`{"status":"degraded", ...}`) omitting `checks`, `workers`, and `incidents`.
+   - `ProductionStatusSheet` prominently displays a `DEGRADED` warning banner (`health_degraded_warning_card`) and shows a neutral `Unavailable on public endpoint` notice (`health_diagnostics_unavailable_card`) rather than falsely marking omitted diagnostics as passing or failing.
 
-### Incomplete / Pending User Input or Approval
-- **Authenticated Demo Account End-to-End Test (Requirement #8)**: No dedicated demo account credentials were provided, and creating an unapproved account on production was intentionally avoided per the instruction not to modify production without approval. Once demo credentials are supplied, email/password sign-in and workspace data retrieval can be verified immediately against `https://arstarcom.vercel.app/login`.
-- **Google OAuth Inside Embedded WebView**: Google enforces `403 disallowed_useragent` inside Android WebViews. The app detects `accounts.google.com` and opens Chrome Custom Tabs with a clear notice banner. Email/password, magic link, and phone sign-in work directly inside the app; returning a Google OAuth Custom Tab session back into the app seamlessly requires adding `/.well-known/assetlinks.json` (Android App Links) or a native mobile OAuth callback route on production (with your approval).
+---
 
-### Unsupported Without Production Server Changes
-- **True Offline Editing & Background Push Notifications**: Requires adding a Web Push / FCM device-token registration endpoint on production and offline sync APIs.
-- **Hardware Camera Capture Inside WebView**: Production currently sends header `permissions-policy: camera=(), microphone=(), geolocation=()`, which blocks WebView `getUserMedia`. Users can still upload photos/videos captured with the device camera via the integrated Android Photo Picker.
+## 3. Honest Verification Matrix (Automated vs. Real Device)
+
+> **Environment Boundary:** This cloud build environment has **no physical Android device, no ADB, and no interactive emulator access**, and no live user credentials were provided. Every journey requiring a physical device or authenticated production session is explicitly marked **UNTESTED ON REAL DEVICE** below.
+
+| Journey / Area | Automated Unit / Robolectric Tests | Real-Device Verification | Status & Notes |
+|---|---|---|---|
+| **65 GitHub Route Mapping & Chrome Modes** | **PASSED** (`ArstarcomRoutesTest`, `ArstarcomRobolectricTest`) | Not run in container | Verifies `WORKSPACE`, `AUTH_OR_ONBOARDING`, and `IMMERSIVE_STUDIO` chrome behavior. |
+| **Export Bridge Security (Origin, Main Frame, MIME, 20 MB, Filename)** | **PASSED** (`ExportSecurityTest`) | **UNTESTED ON REAL DEVICE** | Needs physical device test on API 29+ (`MediaStore`) and API 24–28 (`CreateDocument`) exporting PNG/PDF from Design Studio. |
+| **Popup Allowlist & System Browser OAuth Classification** | **PASSED** (`ArstarcomRoutesTest`) | **UNTESTED ON REAL DEVICE** | Needs physical device test of Facebook/Canva/OneDrive popup `window.opener` handoff and Google/Apple Custom Tab launch. |
+| **Email/Password Login, Phone OTP & MFA** | State/chrome tested in Robolectric | **UNTESTED ON REAL DEVICE** | Requires real Android device + dedicated demo account credentials. |
+| **Google Sign-In & Magic Link End-to-End Return** | App Link origin gating **PASSED** | **UNTESTED ON REAL DEVICE (BLOCKED ON WEB `assetlinks.json`)** | Do **not** claim end-to-end completion until `/.well-known/assetlinks.json` and PKCE return flow are deployed and tested on hardware. |
+| **Onboarding Restrictions & Role Permissions** | Chrome hiding **PASSED** (`ArstarcomRobolectricTest`) | **UNTESTED ON REAL DEVICE** | Server enforces redirects/RBAC; requires live new-user + non-admin device walkthrough. |
+| **Media Sharing (`ACTION_SEND` / `ACTION_SEND_MULTIPLE`) & Explicit Consent** | Staging, refusal before consent, approval & discard **PASSED** (`ArstarcomRobolectricTest`) | **UNTESTED ON REAL DEVICE** | Requires sharing real gallery photos/videos from Android Gallery/Files into Create Studio and confirming upload. |
+| **Account / Brand Switching** | Dynamic brand URL sync **PASSED** | **UNTESTED ON REAL DEVICE** | Requires multi-brand authenticated session walkthrough on device. |
+| **Live Social Publishing & Recovery** | Route/UI tested | **UNTESTED ON REAL DEVICE** | Requires authenticated workspace with connected test social channel and explicit publish confirmation. |
+| **Degraded Health & Unavailable Diagnostics** | **PASSED** (`ArstarcomBackendClientTest`, `ArstarcomRobolectricTest`) | Verified JSON schema against live `/api/health` | Correctly preserves `DEGRADED` warning and distinguishes unavailable public diagnostics from failed checks. |
+| **Debug & Unsigned Release APK Compilation** | **PASSED** (`assembleDebug`, `assembleRelease`) | **NOT SIGNED / NOT PUBLISHED** | Unsigned release APK must be signed with private keystore and verified on hardware before Play upload. |
+
+---
+
+## 4. GitHub Push Boundary
+
+The repository `https://github.com/musagibemi9-beep/social-media-brandmind` is private and this sandboxed build container has no authenticated `.git` remote or GitHub push credentials. Export the reviewed workspace from AI Studio (or use AI Studio's GitHub integration) to commit and push these changes to your branch/PR after review.

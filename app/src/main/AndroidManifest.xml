@@ -37,10 +37,44 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
 
+            <!-- Verified Android App Links (requires /.well-known/assetlinks.json on production for auto-verification) -->
+            <intent-filter android:autoVerify="true">
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data
+                    android:scheme="https"
+                    android:host="arstarcom.vercel.app"
+                    android:pathPrefix="/auth/" />
+                <data
+                    android:scheme="https"
+                    android:host="arstarcom.vercel.app"
+                    android:pathPrefix="/dashboard" />
+                <data
+                    android:scheme="https"
+                    android:host="arstarcom.vercel.app"
+                    android:pathPrefix="/kit/" />
+                <data
+                    android:scheme="https"
+                    android:host="arstarcom.vercel.app"
+                    android:pathPrefix="/l/" />
+            </intent-filter>
+
+            <!-- Share text, single image, or single video directly to ARSTARCOM Create Studio (with explicit user consent) -->
             <intent-filter>
                 <action android:name="android.intent.action.SEND" />
                 <category android:name="android.intent.category.DEFAULT" />
                 <data android:mimeType="text/plain" />
+                <data android:mimeType="image/*" />
+                <data android:mimeType="video/*" />
+            </intent-filter>
+
+            <!-- Share multiple images or videos to ARSTARCOM Create Studio (with explicit user consent) -->
+            <intent-filter>
+                <action android:name="android.intent.action.SEND_MULTIPLE" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="image/*" />
+                <data android:mimeType="video/*" />
             </intent-filter>
         </activity>
 

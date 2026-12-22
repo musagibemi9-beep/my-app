@@ -10,45 +10,45 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 
-private val LightColorScheme = lightColorScheme(
-    primary = ArstarViolet,
-    onPrimary = Color.White,
-    primaryContainer = ArstarVioletContainer,
-    onPrimaryContainer = ArstarNavyDark,
-    secondary = ArstarNavy,
-    onSecondary = Color.White,
-    secondaryContainer = PearlSurfaceVariant,
-    onSecondaryContainer = ArstarNavyDark,
-    tertiary = ArstarAmber,
-    onTertiary = Color(0xFF2B1700),
-    tertiaryContainer = ArstarAmberContainer,
-    onTertiaryContainer = Color(0xFF4F2B00),
-    background = PearlBackground,
-    onBackground = PearlOnSurface,
-    surface = PearlSurface,
-    onSurface = PearlOnSurface,
-    surfaceVariant = PearlSurfaceVariant,
-    onSurfaceVariant = PearlOnSurfaceVariant,
-    outline = PearlOutline,
-    outlineVariant = Color(0xFFE2E8F0),
+private val PearlColorScheme = lightColorScheme(
+    primary = ArstarSapphire,
+    onPrimary = ArstarWhite,
+    primaryContainer = ArstarSapphireContainer,
+    onPrimaryContainer = ArstarSapphireHover,
+    secondary = ArstarGold,
+    onSecondary = ArstarBlack,
+    secondaryContainer = ArstarGoldContainer,
+    onSecondaryContainer = ArstarBlack,
+    tertiary = ArstarSapphireHover,
+    onTertiary = ArstarWhite,
+    tertiaryContainer = ArstarSurfaceTint,
+    onTertiaryContainer = ArstarBlack,
+    background = ArstarPaper,
+    onBackground = ArstarBlack,
+    surface = ArstarWhite,
+    onSurface = ArstarBlack,
+    surfaceVariant = ArstarSurfaceTint,
+    onSurfaceVariant = ArstarQuiet,
+    outline = ArstarLine,
+    outlineVariant = Color(0xFFE1E9F6),
     error = StatusRose,
-    onError = Color.White,
+    onError = ArstarWhite,
     errorContainer = StatusRoseBgLight,
     onErrorContainer = Color(0xFF881337)
 )
 
-private val DarkColorScheme = darkColorScheme(
-    primary = ArstarVioletSoft,
-    onPrimary = Color(0xFF140529),
-    primaryContainer = ArstarVioletDarkContainer,
-    onPrimaryContainer = Color(0xFFE7DAFF),
-    secondary = ArstarAmber,
-    onSecondary = Color(0xFF281500),
-    secondaryContainer = ArstarAmberDarkContainer,
-    onSecondaryContainer = Color(0xFFFFDEB3),
+private val ObsidianColorScheme = darkColorScheme(
+    primary = ArstarSapphireLight,
+    onPrimary = Color(0xFF051A3B),
+    primaryContainer = ArstarSapphireDarkContainer,
+    onPrimaryContainer = Color(0xFFD8E7FF),
+    secondary = ArstarGold,
+    onSecondary = ArstarBlack,
+    secondaryContainer = ArstarGoldDarkContainer,
+    onSecondaryContainer = Color(0xFFFFEAB3),
     tertiary = StatusCyan,
     onTertiary = Color(0xFF00232C),
-    tertiaryContainer = StatusCyanBgDark,
+    tertiaryContainer = Color(0xFF0E2B36),
     onTertiaryContainer = Color(0xFFB3F0FF),
     background = ObsidianBackground,
     onBackground = ObsidianOnSurface,
@@ -65,10 +65,10 @@ private val DarkColorScheme = darkColorScheme(
 )
 
 val ArstarcomShapes = Shapes(
-    small = RoundedCornerShape(10.dp),
-    medium = RoundedCornerShape(16.dp),
-    large = RoundedCornerShape(22.dp),
-    extraLarge = RoundedCornerShape(28.dp)
+    small = RoundedCornerShape(8.dp),
+    medium = RoundedCornerShape(14.dp),
+    large = RoundedCornerShape(20.dp),
+    extraLarge = RoundedCornerShape(26.dp)
 )
 
 @Composable
@@ -76,7 +76,7 @@ fun ArstarcomTheme(
     darkTheme: Boolean = isSystemInDarkTheme(),
     content: @Composable () -> Unit
 ) {
-    val colorScheme = if (darkTheme) DarkColorScheme else LightColorScheme
+    val colorScheme = if (darkTheme) ObsidianColorScheme else PearlColorScheme
 
     MaterialTheme(
         colorScheme = colorScheme,
